@@ -3,14 +3,33 @@ import { criarMotor } from './olhos/motor.js';
 import { NOMES_EXPRESSOES } from './olhos/expressoes.js';
 import { desenharOlhos } from './olhos/desenho.js';
 import { manterTelaLigada, acordar } from './tela/acordar.js';
+import { criarHumor } from './cerebro/humor.js';
+import { criarBipes } from './som/bipes.js';
 
 const busca = new URLSearchParams(location.search);
 const motor = criarMotor({ parado: busca.get('parado') === '1' });
 
-// O motor nasce em neutro; o Kolbi aparece já na expressão inicial, sem transição.
+/** Criado no toque (som só funciona depois de um gesto); fica null sem Web Audio. */
+let bipes = null;
+
+// O humor é o dono de data-expressao: cada mudança passa por aqui.
+const humor = criarHumor({
+  motor,
+  aoMudar: (nome) => {
+    document.body.dataset.expressao = nome;
+    if (bipes) bipes.tocar(nome);
+  },
+});
+
+// O Kolbi aparece já na expressão inicial, sem transição: o motor recebe o nome com
+// transicaoMs 0 e depois o humor o registra (o motor ignora o nome repetido).
 // Nome fora da lista é ignorado (definirExpressao lançaria erro).
 const pedida = busca.get('expressao');
-motor.definirExpressao(NOMES_EXPRESSOES.includes(pedida) ? pedida : 'sono', 0);
+const fixa = NOMES_EXPRESSOES.includes(pedida);
+const inicial = fixa ? pedida : 'sono';
+motor.definirExpressao(inicial, 0);
+humor.mostrar(inicial, fixa ? Infinity : undefined);
+document.body.dataset.expressao = humor.atual(); // cobre o neutro, que não é mudança
 
 const canvas = document.querySelector('[data-teste="olhos"]');
 const ctx = canvas.getContext('2d', { alpha: false });
@@ -28,33 +47,24 @@ function ajustarTamanho() {
   ctx.setTransform(escala, 0, 0, escala, 0, 0);
 }
 
-function mostrarExpressao() {
-  const nome = motor.expressaoAtual();
-  if (document.body.dataset.expressao !== nome) document.body.dataset.expressao = nome;
-}
-
 function laco() {
   requestAnimationFrame(laco); // pedido antes de desenhar: um erro inesperado não congela o Kolbi
+  humor.atualizar();
   desenharOlhos(ctx, largura, altura, motor.quadro(), motor.expressaoAtual());
-  mostrarExpressao();
 }
 
 ajustarTamanho();
 window.addEventListener('resize', ajustarTamanho);
-mostrarExpressao();
 requestAnimationFrame(laco);
 
 // Tela ligada já ao abrir; o resto (tela cheia, paisagem, som) precisa de um toque.
 const telaLigada = manterTelaLigada();
-/** Criado no toque (som só funciona depois de um gesto); a Tarefa 11 usa. */
-let audio = null;
-
 const botao = document.querySelector('[data-teste="acordar"]');
 botao.addEventListener('click', () => {
   // Tudo síncrono dentro do gesto: a ativação do usuário ainda vale para tela cheia e paisagem.
-  try { audio = new (window.AudioContext || window.webkitAudioContext)(); } catch { audio = null; }
+  try { bipes = criarBipes(new (window.AudioContext || window.webkitAudioContext)()); } catch { bipes = null; }
   acordar({ telaLigada }).catch(() => {});
   botao.hidden = true;
   document.body.dataset.acordado = '1';
-  motor.definirExpressao('neutro'); // a Tarefa 11 troca por humor.mostrar('feliz')
+  if (!fixa) humor.mostrar('feliz'); // com ?expressao a expressão não muda
 }, { once: true });
