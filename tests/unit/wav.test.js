@@ -30,3 +30,27 @@ describe('wav', () => {
     expect(Math.abs(amostras[1234] - longo[1234])).toBeLessThan(1e-3);
   });
 });
+
+describe('reamostrar sem dobrar o que passa de 8 kHz', () => {
+  const tom = (freq, taxa, segundos, amplitude) =>
+    Float32Array.from({ length: Math.round(taxa * segundos) }, (_, i) => amplitude * Math.sin((2 * Math.PI * freq * i) / taxa));
+  // Longe das pontas: ali o filtro repete a primeira e a última amostra.
+  const meio = (a) => a.subarray(Math.floor(a.length * 0.1), Math.floor(a.length * 0.9));
+  const rms = (a) => Math.sqrt(a.reduce((s, v) => s + v * v, 0) / a.length);
+
+  for (const taxa of [48000, 44100]) {
+    it(`um tom de 10 kHz a ${taxa} Hz some na saída de 16 kHz`, () => {
+      expect(rms(meio(reamostrar(tom(10000, taxa, 0.5, 1), taxa, 16000)))).toBeLessThan(0.01);
+    });
+    it(`um tom de 1 kHz a ${taxa} Hz continua igual na saída de 16 kHz`, () => {
+      const saida = meio(reamostrar(tom(1000, taxa, 0.5, 0.5), taxa, 16000));
+      const esperado = meio(tom(1000, 16000, 0.5, 0.5));
+      expect(saida.length).toBe(esperado.length);
+      expect(Math.max(...saida.map((v, i) => Math.abs(v - esperado[i])))).toBeLessThan(0.01);
+    });
+  }
+  it('áudio que já está em 16 kHz passa sem mudar', () => {
+    const entrada = tom(1000, 16000, 0.1, 0.5);
+    expect(reamostrar(entrada, 16000, 16000)).toEqual(entrada);
+  });
+});

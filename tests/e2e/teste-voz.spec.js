@@ -70,3 +70,47 @@ test('mostra embaixo dos pontos o que o celular entendeu', async ({ page }) => {
   await expect(page.getByTestId('transcricao')).toBeEmpty();
   expect(erros).toEqual([]);
 });
+
+// Guarda os microfones e os AudioContext abertos, para conferir que a gravação solta tudo.
+const vigiarAudio = () => {
+  window.__fluxos = [];
+  window.__contextos = [];
+  const pedir = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
+  navigator.mediaDevices.getUserMedia = async (c) => { const f = await pedir(c); window.__fluxos.push(f); return f; };
+  const Original = window.AudioContext;
+  window.AudioContext = class extends Original {
+    constructor(...a) { super(...a); window.__contextos.push(this); }
+  };
+};
+const tudoSolto = () => window.__fluxos.length > 0
+  && window.__fluxos.every((f) => f.getTracks().every((t) => t.readyState === 'ended'))
+  && window.__contextos.length > 0 && window.__contextos.every((c) => c.state === 'closed');
+
+test('gravação que falha ao terminar mostra o erro, solta o microfone e não trava', async ({ page }) => {
+  const erros = coletarErros(page);
+  await page.addInitScript(vigiarAudio);
+  await page.addInitScript(() => { AudioNode.prototype.disconnect = () => { throw new Error('falha ao desligar'); }; });
+  await page.goto('/teste-voz/');
+  await page.getByRole('button', { name: 'Gravação' }).click();
+  const falar = page.getByTestId('falar');
+  await falar.click();
+  await expect(falar).toHaveText('Parar');
+  await falar.click();
+  await expect(page.getByTestId('mensagem')).toHaveText('Não deu para gravar. Tente de novo.');
+  await expect(falar).toHaveText('Gravar');
+  await expect(falar).toBeEnabled();
+  await expect.poll(() => page.evaluate(tudoSolto)).toBe(true);
+  expect(erros).toEqual([]);
+});
+
+test('gravação que falha ao começar solta o microfone e fecha o áudio', async ({ page }) => {
+  const erros = coletarErros(page);
+  await page.addInitScript(vigiarAudio);
+  await page.addInitScript(() => { window.AudioWorkletNode = class { constructor() { throw new Error('falha ao montar'); } }; });
+  await page.goto('/teste-voz/');
+  await page.getByRole('button', { name: 'Gravação' }).click();
+  await page.getByTestId('falar').click();
+  await expect(page.getByTestId('mensagem')).toHaveText('Não deu para gravar. Tente de novo.');
+  await expect.poll(() => page.evaluate(tudoSolto)).toBe(true);
+  expect(erros).toEqual([]);
+});
