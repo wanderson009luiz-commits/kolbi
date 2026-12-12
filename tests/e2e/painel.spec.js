@@ -1,0 +1,166 @@
+import { test, expect } from '@playwright/test';
+import { coletarErros } from './ajuda.js';
+
+const tocarCanto = async (page, vezes = 3) => {
+  for (let i = 0; i < vezes; i++) await page.touchscreen.tap(20, 20);
+};
+
+test('3 toques abrem o painel e trocam a expressão', async ({ page }) => {
+  const erros = coletarErros(page);
+  await page.goto('/?parado=1');
+  await page.getByTestId('acordar').click();
+  await tocarCanto(page);
+  await expect(page.getByTestId('painel')).toBeVisible();
+  await page.getByTestId('exp-susto').click();
+  await expect(page.locator('body')).toHaveAttribute('data-expressao', 'susto');
+  expect(erros).toEqual([]);
+});
+
+test('?debug=1 abre direto e o modo gravação esconde tudo', async ({ page }) => {
+  const erros = coletarErros(page);
+  await page.goto('/?debug=1&parado=1');
+  await expect(page.getByTestId('painel')).toBeVisible();
+  await page.getByRole('button', { name: 'Modo gravação' }).click();
+  await expect(page.getByTestId('painel')).toBeHidden();
+  await tocarCanto(page);
+  await expect(page.getByTestId('painel')).toBeVisible();
+  expect(erros).toEqual([]);
+});
+
+test('mostra fps, expressão, status, tamanho e versão, e atualiza sozinho', async ({ page }) => {
+  await page.goto('/?debug=1&parado=1');
+  const painel = page.getByTestId('painel');
+  await expect(painel).toContainText('Expressão: sono');
+  await expect(painel).toContainText(/Quadros por segundo: [1-9]\d*/);
+  await expect(painel).toContainText('Tela cheia: não');
+  await expect(painel).toContainText('Paisagem: não');
+  await expect(painel).toContainText(/Tela: 891 × 411 px/);
+  await expect(painel).toContainText('Versão: 0.1.0');
+  await expect(painel).toContainText('Bipes: sem som antes de acordar');
+  await expect(painel.getByTestId('bipes')).toBeDisabled();
+  await page.evaluate(() => window.dispatchEvent(new Event('resize')));
+  await page.getByTestId('exp-curioso').click();
+  await expect(painel).toContainText('Expressão: curioso');
+});
+
+test('depois de acordar o botão de bipes liga e desliga', async ({ page }) => {
+  await page.goto('/?debug=1&parado=1');
+  await page.getByTestId('acordar').click();
+  const bipes = page.getByTestId('painel').getByTestId('bipes');
+  await expect(bipes).toBeEnabled();
+  await expect(bipes).toHaveText('Bipes: ligados');
+  await bipes.click();
+  await expect(bipes).toHaveText('Bipes: desligados');
+  await bipes.click();
+  await expect(bipes).toHaveText('Bipes: ligados');
+});
+
+test('o controle de nível chega ao motor', async ({ page }) => {
+  await page.goto('/?debug=1&parado=1');
+  const nivel = page.getByTestId('nivel');
+  await nivel.fill('0.8');
+  await expect(page.getByTestId('painel')).toContainText('Nível: 0.80');
+});
+
+test('o toque que abre não aperta o controle que aparece embaixo do dedo', async ({ page }) => {
+  await page.goto('/?expressao=curioso&parado=1');
+  await page.getByTestId('acordar').click();
+  // Painel em tela cheia e sem título: o botão "neutro" fica exatamente sob o canto tocado.
+  await page.addStyleTag({ content: '.painel { inset: 0 !important; width: auto !important; padding: 0 !important; } .painel h1, .painel .linha { display: none !important; }' });
+  await tocarCanto(page);
+  await expect(page.getByTestId('painel')).toBeVisible();
+  const caixa = await page.getByTestId('exp-neutro').boundingBox();
+  expect(caixa.x).toBeLessThan(20);
+  expect(caixa.y).toBeLessThan(20);
+  await page.waitForTimeout(300);
+  await expect(page.locator('body')).toHaveAttribute('data-expressao', 'curioso');
+  await page.touchscreen.tap(20, 20); // um toque novo e deliberado aperta o botão
+  await expect(page.locator('body')).toHaveAttribute('data-expressao', 'neutro');
+});
+
+test('abrir e fechar várias vezes não acumula nada', async ({ page }) => {
+  const erros = coletarErros(page);
+  await page.goto('/?parado=1');
+  await page.getByTestId('acordar').click();
+  for (let i = 0; i < 4; i++) {
+    await tocarCanto(page);
+    await expect(page.getByTestId('painel')).toBeVisible();
+    await page.getByRole('button', { name: 'Fechar' }).click();
+    await expect(page.getByTestId('painel')).toBeHidden();
+  }
+  expect(await page.locator('[data-teste="painel"]').count()).toBe(1);
+  expect(erros).toEqual([]);
+});
+
+test('4 toques rápidos: o quarto não fecha nem aperta nada', async ({ page }) => {
+  await page.goto('/?parado=1');
+  await page.getByTestId('acordar').click();
+  await tocarCanto(page, 4);
+  await expect(page.getByTestId('painel')).toBeVisible();
+  await expect(page.locator('body')).not.toHaveAttribute('data-gravando', '1');
+});
+
+test('toque que começa no canto e termina fora não conta como toque', async ({ page }) => {
+  await page.goto('/?parado=1');
+  await page.getByTestId('acordar').click();
+  await tocarCanto(page, 2);
+  await page.touchscreen.tap(300, 300);
+  await tocarCanto(page, 1);
+  await expect(page.getByTestId('painel')).toBeHidden();
+});
+
+test('o painel rola numa tela baixa e fechar deixa o botão de acordar funcionando', async ({ page }) => {
+  await page.goto('/?debug=1&parado=1');
+  const painel = page.getByTestId('painel');
+  const medidas = await painel.evaluate((el) => ({
+    rola: el.scrollHeight > el.clientHeight,
+    overflow: getComputedStyle(el).overflowY,
+    toque: getComputedStyle(el).touchAction,
+  }));
+  expect(medidas).toEqual({ rola: true, overflow: 'auto', toque: 'pan-y' });
+  const cdp = await page.context().newCDPSession(page);
+  // Arrastar o dedo para cima de verdade (toque, não roda do mouse).
+  const toque = (type, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: 700, y }] });
+  await toque('touchStart', 350);
+  for (let y = 350; y > 150; y -= 20) { await toque('touchMove', y); await page.waitForTimeout(16); }
+  await toque('touchEnd');
+  await expect.poll(() => painel.evaluate((el) => el.scrollTop)).toBeGreaterThan(50);
+  await page.getByRole('button', { name: 'Fechar' }).scrollIntoViewIfNeeded();
+  await page.getByRole('button', { name: 'Fechar' }).click();
+  await expect(painel).toBeHidden();
+  await page.getByTestId('acordar').click();
+  await expect(page.locator('body')).toHaveAttribute('data-acordado', '1');
+});
+
+test('modo gravação antes de acordar: esconde a dica e o toque ainda acorda', async ({ page }) => {
+  const erros = coletarErros(page);
+  await page.goto('/?debug=1&parado=1');
+  await page.getByRole('button', { name: 'Modo gravação' }).click();
+  await expect(page.getByTestId('painel')).toBeHidden();
+  await expect(page.locator('[data-teste="acordar"] span')).toBeHidden();
+  await page.touchscreen.tap(450, 200);
+  await expect(page.locator('body')).toHaveAttribute('data-acordado', '1');
+  expect(erros).toEqual([]);
+});
+
+test('sair do modo gravação não traz de volta a dica que já sumiu', async ({ page }) => {
+  await page.goto('/?debug=1&parado=1');
+  await page.addStyleTag({ content: '.acordar span { animation-delay: 0s !important; animation-duration: 10ms !important; }' });
+  await expect.poll(() => page.locator('[data-teste="acordar"] span').evaluate((s) => getComputedStyle(s).opacity)).toBe('0');
+  await page.getByRole('button', { name: 'Modo gravação' }).click();
+  // Toques simulados no documento: os toques reais no canto também acordariam o Kolbi (o botão fica embaixo).
+  await page.evaluate(() => {
+    for (let i = 0; i < 3; i++) document.dispatchEvent(new PointerEvent('pointerdown', { clientX: 20, clientY: 20, bubbles: true }));
+  });
+  await expect(page.getByTestId('painel')).toBeVisible();
+  await page.getByRole('button', { name: 'Fechar' }).click();
+  expect(await page.locator('[data-teste="acordar"] span').evaluate((s) => getComputedStyle(s).opacity)).toBe('0');
+});
+
+test('o status reflete o que o acordar conseguiu', async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'wakeLock', { value: { request: async () => ({ released: false, addEventListener() {} }) } });
+  });
+  await page.goto('/?debug=1&parado=1');
+  await expect(page.getByTestId('painel')).toContainText('Tela ligada: sim');
+});

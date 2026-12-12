@@ -5,6 +5,8 @@ import { desenharOlhos } from './olhos/desenho.js';
 import { manterTelaLigada, acordar } from './tela/acordar.js';
 import { criarHumor } from './cerebro/humor.js';
 import { criarBipes } from './som/bipes.js';
+import { criarPainel, medidorFps } from './tela/painel.js';
+import { VERSAO } from './versao.js';
 
 const busca = new URLSearchParams(location.search);
 const motor = criarMotor({ parado: busca.get('parado') === '1' });
@@ -47,8 +49,11 @@ function ajustarTamanho() {
   ctx.setTransform(escala, 0, 0, escala, 0, 0);
 }
 
-function laco() {
+const medidor = medidorFps();
+
+function laco(t) {
   requestAnimationFrame(laco); // pedido antes de desenhar: um erro inesperado não congela o Kolbi
+  medidor.registrar(t);
   humor.atualizar();
   desenharOlhos(ctx, largura, altura, motor.quadro(), motor.expressaoAtual());
 }
@@ -59,11 +64,25 @@ requestAnimationFrame(laco);
 
 // Tela ligada já ao abrir; o resto (tela cheia, paisagem, som) precisa de um toque.
 const telaLigada = manterTelaLigada();
+/** O que o último acordar() conseguiu; false até a resposta chegar. */
+let orientacao = false;
+
+const painel = criarPainel({
+  raiz: document.body,
+  humor,
+  motor,
+  obterBipes: () => bipes,
+  status: () => ({ telaCheia: !!document.fullscreenElement, orientacao, telaLigada: telaLigada.ativo() }),
+  fps: medidor.fps,
+  versao: VERSAO,
+});
+if (busca.get('debug') === '1') painel.abrir();
+
 const botao = document.querySelector('[data-teste="acordar"]');
 botao.addEventListener('click', () => {
   // Tudo síncrono dentro do gesto: a ativação do usuário ainda vale para tela cheia e paisagem.
   try { bipes = criarBipes(new (window.AudioContext || window.webkitAudioContext)()); } catch { bipes = null; }
-  acordar({ telaLigada }).catch(() => {});
+  acordar({ telaLigada }).then((r) => { orientacao = r.orientacao; }).catch(() => {});
   botao.hidden = true;
   document.body.dataset.acordado = '1';
   if (!fixa) humor.mostrar('feliz'); // com ?expressao a expressão não muda
