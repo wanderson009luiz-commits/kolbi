@@ -8,3 +8,20 @@ it('20 frases com ids f01 a f20', () => {
 it('o próprio texto acerta todos os termos', () => {
   for (const f of FRASES) expect(pontuarFrase(f.texto, f.termos).perdidos).toEqual([]);
 });
+
+const termosDe = (id) => FRASES.find((f) => f.id === id).termos;
+
+it.each([
+  ['f01', 'Kolbi GLC 200 2022', 1, ['C 200']],
+  ['f08', 'classe GLA 200 dois mil e vinte e dois', 0, ['A 200', '2020']],
+  ['f17', 'A pressão de baixa deu 52 bar', 2, ['5,2']],
+  ['f18', 'A proveta deu 6,5 ml', 2, ['65']],
+  ['f18', 'A proveta deu 165 em lá', 1, ['65', 'mililitros']],
+  ['f13', 'efeito', 0, ['feito']],
+])('modelo ou número errado não conta como acerto: %s "%s"', (id, transcricao, acertos, perdidos) => {
+  expect(pontuarFrase(transcricao, termosDe(id))).toMatchObject({ acertos, perdidos });
+});
+it('"em 254" e "eme 254" valem como M 254', () => {
+  expect(pontuarFrase('esse é o motor em 254', termosDe('f07')).perdidos).toEqual([]);
+  expect(pontuarFrase('esse é o motor eme 254', termosDe('f07')).perdidos).toEqual([]);
+});

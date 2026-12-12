@@ -33,3 +33,26 @@ describe('pontuar', () => {
     expect(decidir({ navegadorA54: 0.8, whisperA54: 0.85, navegadorLapela: 0.7, whisperLapela: 0.8 })).toBe('repensar');
   });
 });
+
+describe('pontuar por palavras inteiras', () => {
+  it('a alternativa precisa ser palavras inteiras e seguidas da transcrição', () => {
+    expect(pontuarFrase('efeito', [['feito']]).acertos).toBe(0);
+    expect(pontuarFrase('kolbi glc 200', [['C 200']]).acertos).toBe(0);
+    for (const t of ['kolbi c 200', 'kolbi C200', 'kolbi c-200.']) expect(pontuarFrase(t, [['C 200']]).acertos).toBe(1);
+  });
+  it('número com vírgula ou ponto fica inteiro: 5,2 não é 52', () => {
+    expect(pontuarFrase('deu 52 bar', [['5,2']]).acertos).toBe(0);
+    expect(pontuarFrase('deu 5,2 bar', [['5,2']]).acertos).toBe(1);
+    expect(pontuarFrase('deu 5.2 bar', [['5,2']]).acertos).toBe(1);
+    expect(pontuarFrase('deu 6,5 ml', [['65']]).acertos).toBe(0);
+    expect(pontuarFrase('deu 65ml', [['65'], ['ml']]).acertos).toBe(2);
+  });
+  it('número por extenso não acerta como pedaço de um número maior', () => {
+    expect(pontuarFrase('classe a 200 dois mil e vinte', [['dois mil e vinte']]).acertos).toBe(1);
+    expect(pontuarFrase('classe a 200 dois mil e vinte e dois', [['dois mil e vinte']]).acertos).toBe(0);
+    expect(pontuarFrase('classe a 200 dois mil e vinte e um', [['dois mil e vinte']]).acertos).toBe(0);
+    expect(pontuarFrase('a proveta deu cento e sessenta e cinco', [['sessenta e cinco']]).acertos).toBe(0);
+    expect(pontuarFrase('falha pê zero quatro cinco cinco cinco', [['pê zero quatro cinco cinco']]).acertos).toBe(0);
+    expect(pontuarFrase('kolbi cê duzentos dois mil e vinte e dois', [['dois mil e vinte e dois']]).acertos).toBe(1);
+  });
+});

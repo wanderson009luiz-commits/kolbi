@@ -8,7 +8,7 @@ export const FRASES = [
   { id: 'f04', texto: 'Quanto de óleo leva esse motor?', termos: [['óleo'], ['motor']] },
   { id: 'f05', texto: 'Qual a pressão dos pneus?', termos: [['pressão'], ['pneus']] },
   { id: 'f06', texto: 'Qual a norma do óleo?', termos: [['norma'], ['óleo']] },
-  { id: 'f07', texto: 'Esse é o motor M 254?', termos: [['M 254', 'eme 254']] },
+  { id: 'f07', texto: 'Esse é o motor M 254?', termos: [['M 254', 'eme 254', 'em 254']] },
   { id: 'f08', texto: 'Classe A 200, 2020', termos: [['A 200'], ['2020', 'dois mil e vinte']] },
   { id: 'f09', texto: 'Tirei o AKT', termos: [['AKT', 'acate', 'acatê']] },
   { id: 'f10', texto: 'Teste de entrada feito', termos: [['teste de entrada'], ['feito']] },
