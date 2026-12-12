@@ -164,3 +164,22 @@ test('o status reflete o que o acordar conseguiu', async ({ page }) => {
   await page.goto('/?debug=1&parado=1');
   await expect(page.getByTestId('painel')).toContainText('Tela ligada: sim');
 });
+
+test('com o painel aberto a cara inteira (os dois olhos e o ícone) fica à mostra', async ({ page }) => {
+  const nomes = ['neutro', 'curioso', 'feliz', 'susto', 'parafusadeira', 'entendi', 'sono', 'conta-giros', 'ouvindo', 'pensando', 'falando'];
+  for (const nome of nomes) {
+    await page.goto(`/?debug=1&parado=1&expressao=${nome}`);
+    await page.waitForTimeout(300);
+    const { borda, direita } = await page.evaluate(() => {
+      const c = document.querySelector('canvas');
+      const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data;
+      let maior = 0;
+      for (let i = 0; i < d.length; i += 4) {
+        if (d[i] + d[i + 1] > 40) maior = Math.max(maior, (i / 4) % c.width);
+      }
+      const k = c.width / window.innerWidth;
+      return { borda: document.querySelector('[data-teste="painel"]').getBoundingClientRect().left, direita: maior / k };
+    });
+    expect(direita, nome).toBeLessThan(borda);
+  }
+});
