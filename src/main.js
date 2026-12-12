@@ -2,6 +2,7 @@
 import { criarMotor } from './olhos/motor.js';
 import { NOMES_EXPRESSOES } from './olhos/expressoes.js';
 import { desenharOlhos } from './olhos/desenho.js';
+import { manterTelaLigada, acordar } from './tela/acordar.js';
 
 const busca = new URLSearchParams(location.search);
 const motor = criarMotor({ parado: busca.get('parado') === '1' });
@@ -42,3 +43,18 @@ ajustarTamanho();
 window.addEventListener('resize', ajustarTamanho);
 mostrarExpressao();
 requestAnimationFrame(laco);
+
+// Tela ligada já ao abrir; o resto (tela cheia, paisagem, som) precisa de um toque.
+const telaLigada = manterTelaLigada();
+/** Criado no toque (som só funciona depois de um gesto); a Tarefa 11 usa. */
+let audio = null;
+
+const botao = document.querySelector('[data-teste="acordar"]');
+botao.addEventListener('click', () => {
+  // Tudo síncrono dentro do gesto: a ativação do usuário ainda vale para tela cheia e paisagem.
+  try { audio = new (window.AudioContext || window.webkitAudioContext)(); } catch { audio = null; }
+  acordar({ telaLigada }).catch(() => {});
+  botao.hidden = true;
+  document.body.dataset.acordado = '1';
+  motor.definirExpressao('neutro'); // a Tarefa 11 troca por humor.mostrar('feliz')
+}, { once: true });
