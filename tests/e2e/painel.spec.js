@@ -120,7 +120,7 @@ test('o painel rola numa tela baixa e fechar deixa o botão de acordar funcionan
   expect(medidas).toEqual({ rola: true, overflow: 'auto', toque: 'pan-y' });
   const cdp = await page.context().newCDPSession(page);
   // Arrastar o dedo para cima de verdade (toque, não roda do mouse).
-  const toque = (type, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: 700, y }] });
+  const toque = (type, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x: 800, y }] });
   await toque('touchStart', 350);
   for (let y = 350; y > 150; y -= 20) { await toque('touchMove', y); await page.waitForTimeout(16); }
   await toque('touchEnd');
