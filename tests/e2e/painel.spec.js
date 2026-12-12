@@ -183,3 +183,20 @@ test('com o painel aberto a cara inteira (os dois olhos e o ícone) fica à most
     expect(direita, nome).toBeLessThan(borda);
   }
 });
+
+test('o painel não usa nenhuma cor com canal azul (nem o botão desativado)', async ({ page }) => {
+  await page.goto('/?debug=1&parado=1');
+  await expect(page.getByTestId('bipes')).toBeDisabled();
+  const azuis = await page.getByTestId('painel').evaluate((raiz) => {
+    const achados = [];
+    for (const e of [raiz, ...raiz.querySelectorAll('*')]) {
+      const css = getComputedStyle(e);
+      for (const prop of ['color', 'background-color', 'border-top-color', 'border-right-color', 'border-bottom-color', 'border-left-color', 'accent-color']) {
+        const m = css[prop].match(/rgba?\((\d+),\s*(\d+),\s*(\d+)/);
+        if (m && Number(m[3]) > 0) achados.push(`${e.tagName} ${prop} ${css[prop]}`);
+      }
+    }
+    return achados;
+  });
+  expect(azuis).toEqual([]);
+});
