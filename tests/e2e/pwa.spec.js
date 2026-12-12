@@ -1,0 +1,37 @@
+import { test, expect } from '@playwright/test';
+import { coletarErros } from './ajuda.js';
+
+test('manifest de tela cheia e paisagem', async ({ request }) => {
+  const m = await (await request.get('/manifest.webmanifest')).json();
+  expect(m).toMatchObject({ id: './', start_url: './', scope: './', display: 'fullscreen', orientation: 'landscape', background_color: '#000000' });
+  expect(m.icons.map((i) => i.sizes)).toEqual(['192x192', '512x512', '512x512']);
+});
+
+test('abre sem internet depois da primeira visita', async ({ page, context }) => {
+  const erros = coletarErros(page);
+  await page.goto('/?parado=1');
+  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+  await page.reload();
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.locator('body')).toHaveAttribute('data-expressao', 'sono');
+  expect(erros).toEqual([]);
+});
+
+test('versão nova apaga o cache antigo e arquivo fora do cache vem da rede', async ({ page }) => {
+  await page.goto('/?parado=1');
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+    await caches.open('kolbi-antigo');
+    for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister();
+  });
+  await page.reload(); // registra de novo: install + activate
+  const nomes = await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+    await new Promise((ok) => { const t = setInterval(async () => { if ((await caches.keys()).every((n) => n !== 'kolbi-antigo')) { clearInterval(t); ok(); } }, 50); });
+    return caches.keys();
+  });
+  expect(nomes).toEqual(['kolbi-0.1.0']);
+  const status = await page.evaluate(async () => (await fetch('./teste-voz/index.html')).status);
+  expect(status).toBe(200);
+});

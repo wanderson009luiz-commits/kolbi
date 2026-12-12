@@ -87,3 +87,6 @@ botao.addEventListener('click', () => {
   document.body.dataset.acordado = '1';
   if (!fixa) humor.mostrar('feliz'); // com ?expressao a expressão não muda
 }, { once: true });
+
+// Guarda o app no aparelho para abrir sem internet. Falha no registro não é erro para o Kolbi.
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});

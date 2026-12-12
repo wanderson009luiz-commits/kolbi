@@ -1,0 +1,45 @@
+// Service worker do Kolbi: guarda o app no aparelho e abre sem internet.
+// Toda publicação sobe VERSAO aqui e em src/versao.js; sem isso, o A54 continua com o cache velho.
+const VERSAO = '0.1.0';
+const CACHE = `kolbi-${VERSAO}`;
+const ARQUIVOS = [
+  './',
+  './index.html',
+  './manifest.webmanifest',
+  './src/main.js',
+  './src/versao.js',
+  './src/cerebro/humor.js',
+  './src/olhos/desenho.js',
+  './src/olhos/expressoes.js',
+  './src/olhos/forma.js',
+  './src/olhos/motor.js',
+  './src/som/bipes.js',
+  './src/tela/acordar.js',
+  './src/tela/painel.js',
+  './icons/icon-192.png',
+  './icons/icon-512.png',
+  './icons/icon-maskable-512.png',
+];
+
+self.addEventListener('install', (evento) => {
+  evento.waitUntil(
+    caches.open(CACHE)
+      .then((cache) => cache.addAll(ARQUIVOS.map((a) => new Request(a, { cache: 'reload' }))))
+      .then(() => self.skipWaiting()),
+  );
+});
+
+self.addEventListener('activate', (evento) => {
+  evento.waitUntil(
+    caches.keys()
+      .then((nomes) => Promise.all(nomes.filter((n) => n !== CACHE).map((n) => caches.delete(n))))
+      .then(() => self.clients.claim()),
+  );
+});
+
+self.addEventListener('fetch', (evento) => {
+  if (evento.request.method !== 'GET') return;
+  evento.respondWith(
+    caches.match(evento.request, { ignoreSearch: true }).then((guardado) => guardado || fetch(evento.request)),
+  );
+});

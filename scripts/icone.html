@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Ícone do Kolbi</title>
+<style>html, body { margin: 0; background: #000; } canvas { display: block; }</style>
+</head>
+<body>
+<canvas id="icone"></canvas>
+<script type="module">
+// Desenha o neutro sobre preto com o mesmo desenho dos olhos do app. Quadro montado à mão:
+// sem piscada, sem olhar, sem deriva, sem clarão, para o ícone sair igual a cada execução.
+import { desenharOlhos } from '../src/olhos/desenho.js';
+import { EXPRESSOES } from '../src/olhos/expressoes.js';
+
+const tamanho = Number(new URLSearchParams(location.search).get('tamanho')) || 512;
+const canvas = document.getElementById('icone');
+canvas.width = tamanho;
+canvas.height = tamanho;
+const quadro = { params: EXPRESSOES.neutro, piscada: 0, olharX: 0, olharY: 0, deriva: { x: 0, y: 0 }, nivel: 0, flashAtivo: false };
+desenharOlhos(canvas.getContext('2d', { alpha: false }), tamanho, tamanho, quadro, 'neutro');
+document.title = 'pronto';
+</script>
+</body>
+</html>
