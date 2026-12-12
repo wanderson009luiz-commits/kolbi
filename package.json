@@ -10,6 +10,7 @@
     "avaliar": "node teste-voz/avaliar-pc.mjs"
   },
   "devDependencies": {
+    "@huggingface/transformers": "^4.3.2",
     "@playwright/test": "^1.66.0",
     "http-server": "^14.1.1",
     "vitest": "^5.1.2"
