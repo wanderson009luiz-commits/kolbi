@@ -13,12 +13,18 @@ const estado = { modo: 'navegador', mic: 'a54', indice: 0, ocupado: false, grava
 
 const mostrarMensagem = (texto = '') => { $('mensagem').textContent = texto; };
 
+/** Apaga os pontos, o que o celular entendeu e a mensagem da tentativa anterior. */
+function limparTentativa() {
+  $('pontos').textContent = '';
+  $('transcricao').textContent = '';
+  mostrarMensagem();
+}
+
 function mostrarFrase() {
   const frase = FRASES[estado.indice];
   $('numero').textContent = `Frase ${estado.indice + 1} de ${FRASES.length}`;
   $('texto').textContent = frase.texto;
-  $('pontos').textContent = '';
-  mostrarMensagem();
+  limparTentativa();
 }
 
 function atualizarBotoes() {
@@ -93,6 +99,7 @@ async function falarNoNavegador() {
     const p = pontuarFrase(transcricao, frase.termos);
     await salvarResultado(novoResultado(frase, { transcricao }));
     $('pontos').textContent = `${p.acertos} de ${p.total} termos` + (p.perdidos.length ? ` - faltou: ${p.perdidos.join(', ')}` : '');
+    $('transcricao').textContent = transcricao ? `O celular entendeu: "${transcricao}"` : 'O celular não entendeu nada.';
   } catch (erro) {
     if (erro.message === 'microfone-bloqueado') mostrarMensagem('Microfone bloqueado. Libere o microfone nas configurações do Chrome.');
     else if (erro.message === 'sem-suporte') mostrarMensagem('Este navegador não tem reconhecimento de voz.');
@@ -182,7 +189,7 @@ $('mic-a54').addEventListener('click', () => trocarMic('a54'));
 $('mic-lapela').addEventListener('click', () => trocarMic('lapela'));
 $('lista-mics').addEventListener('change', voltarParaInicio);
 $('falar').addEventListener('click', () => (estado.modo === 'gravacao' ? gravar() : falarNoNavegador()));
-$('repetir').addEventListener('click', () => { $('pontos').textContent = ''; mostrarMensagem(); });
+$('repetir').addEventListener('click', limparTentativa);
 $('proxima').addEventListener('click', proxima);
 $('exportar').addEventListener('click', exportar);
 $('apagar').addEventListener('click', apagar);

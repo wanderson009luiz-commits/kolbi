@@ -58,3 +58,15 @@ test('grava com o microfone falso, repete e exporta um resultado só', async ({ 
   expect(json.resultados[0].wavBase64.length).toBeGreaterThan(100);
   expect(erros).toEqual([]);
 });
+
+test('mostra embaixo dos pontos o que o celular entendeu', async ({ page }) => {
+  const erros = coletarErros(page);
+  await page.addInitScript(reconhecedorFalso('kolbi glc 200 2022'));
+  await page.goto('/teste-voz/');
+  await page.getByTestId('falar').click();
+  await expect(page.getByTestId('pontos')).toHaveText('1 de 2 termos - faltou: C 200');
+  await expect(page.getByTestId('transcricao')).toHaveText('O celular entendeu: "kolbi glc 200 2022"');
+  await page.getByTestId('repetir').click();
+  await expect(page.getByTestId('transcricao')).toBeEmpty();
+  expect(erros).toEqual([]);
+});

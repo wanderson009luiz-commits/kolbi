@@ -16,3 +16,12 @@ it('resume navegador e Whisper por microfone e decide', async () => {
   expect(r.porMic.lapela).toEqual({ navegador: null, whisper: null });
   expect(r.decisao).toBe('a54-nuvem');
 });
+
+it('devolve o que foi entendido em cada frase, com os pontos', async () => {
+  const r = await avaliar(exportado, async () => 'efeito');
+  expect(r.frases).toEqual([
+    { mic: 'a54', modo: 'navegador', id: 'f13', transcricao: 'feito', acertos: 1, total: 1, perdidos: [] },
+    { mic: 'a54', modo: 'navegador', id: 'f12', transcricao: 'próximo', acertos: 1, total: 2, perdidos: ['passo'] },
+    { mic: 'a54', modo: 'whisper', id: 'f13', transcricao: 'efeito', acertos: 0, total: 1, perdidos: ['feito'] },
+  ]);
+});

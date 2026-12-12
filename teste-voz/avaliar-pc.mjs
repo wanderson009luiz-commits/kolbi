@@ -30,11 +30,24 @@ const transcrever = async (amostras, taxa) => {
   return saida.text;
 };
 
-const { porMic, decisao } = await avaliar(exportado, transcrever);
+const { porMic, decisao, frases } = await avaliar(exportado, transcrever);
 
 const pct = (resumo) => (resumo ? `${(resumo.taxaTermos * 100).toFixed(0)}%` : '-');
 const perfeitas = (resumo) => (resumo ? `${resumo.frasesPerfeitas}/${resumo.totalFrases}` : '-');
 const nomes = { a54: 'Microfone do A54', lapela: 'Lapela' };
+const modos = { navegador: 'Navegador', whisper: 'Whisper' };
+
+// Frase por frase, o que foi entendido: dá para conferir se cada erro foi de verdade.
+let grupo = '';
+for (const f of frases) {
+  const titulo = `${nomes[f.mic]}, ${modos[f.modo]}`;
+  if (titulo !== grupo) {
+    grupo = titulo;
+    console.log(`\n${titulo}, frase por frase:`);
+  }
+  const faltou = f.perdidos.length ? `  (faltou: ${f.perdidos.join(', ')})` : '';
+  console.log(`  ${f.id}  ${f.acertos}/${f.total}  "${(f.transcricao ?? '').trim()}"${faltou}`);
+}
 
 for (const mic of ['a54', 'lapela']) {
   const { navegador, whisper } = porMic[mic];
