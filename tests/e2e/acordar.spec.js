@@ -1,8 +1,9 @@
 import { test, expect } from '@playwright/test';
-import { coletarErros } from './ajuda.js';
+import { coletarErros, instalarVoz } from './ajuda.js';
 
 test('abre dormindo, já pede a tela ligada e acorda com um toque', async ({ page }) => {
   const erros = coletarErros(page);
+  await instalarVoz(page);
   await page.addInitScript(() => {
     window.__pedidos = 0;
     Object.defineProperty(navigator, 'wakeLock', { value: { request: async () => { window.__pedidos++; return { released: false, addEventListener() {} }; } } });
@@ -19,6 +20,7 @@ test('abre dormindo, já pede a tela ligada e acorda com um toque', async ({ pag
 
 test('tela ligada negada: acorda igual e sem erro no console', async ({ page }) => {
   const erros = coletarErros(page);
+  await instalarVoz(page);
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'wakeLock', { value: { request: async () => { throw new DOMException('negado', 'NotAllowedError'); } } });
   });

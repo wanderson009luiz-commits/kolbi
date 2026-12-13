@@ -45,10 +45,11 @@ const simNao = (v) => (v ? 'sim' : 'não');
  * @param {{raiz: HTMLElement, humor: {mostrar(nome: string): void, atual(): string},
  *   motor: {definirNivel(n: number): void}, obterBipes: () => ({ligar(sim: boolean): void, ligado(): boolean}|null),
  *   status: () => {telaCheia: boolean, orientacao: boolean, telaLigada: boolean},
- *   fps: () => number, versao: string}} opcoes
+ *   fps: () => number, versao: string, escuta?: () => {ouvi: string, motivo: string}, voz?: () => string}} opcoes
+ *   `escuta` e `voz` alimentam as linhas Ouvi, Escuta e Voz.
  * @returns {{abrir(): void, fechar(): void, aberto(): boolean, gravando(): boolean}}
  */
-export function criarPainel({ raiz, humor, motor, obterBipes, status, fps, versao }) {
+export function criarPainel({ raiz, humor, motor, obterBipes, status, fps, versao, escuta = () => ({ ouvi: '', motivo: '' }), voz = () => 'nenhuma' }) {
   const doc = raiz.ownerDocument;
   const janela = doc.defaultView;
   const detector = detectorTriploToque();
@@ -106,6 +107,9 @@ export function criarPainel({ raiz, humor, motor, obterBipes, status, fps, versa
   const linhaPaisagem = linha('paisagem');
   const linhaLigada = linha('tela-ligada');
   const linhaTamanho = linha('tamanho');
+  const linhaOuvi = linha('ouvi');
+  const linhaEscuta = linha('escuta');
+  const linhaVoz = linha('voz');
   const linhaVersao = linha('versao');
   linhaVersao.textContent = `Versão: ${versao}`;
 
@@ -113,7 +117,7 @@ export function criarPainel({ raiz, humor, motor, obterBipes, status, fps, versa
     el('h1', { textContent: 'Painel de testes' }),
     linhaFps, linhaExpressao, grade, blocoNivel, botaoBipes,
     botao('Modo gravação', 'gravacao', () => entrarGravacao()),
-    linhaCheia, linhaPaisagem, linhaLigada, linhaTamanho, linhaVersao,
+    linhaCheia, linhaPaisagem, linhaLigada, linhaTamanho, linhaOuvi, linhaEscuta, linhaVoz, linhaVersao,
     botao('Fechar', 'fechar', () => fechar()),
   );
   raiz.append(painel);
@@ -134,6 +138,10 @@ export function criarPainel({ raiz, humor, motor, obterBipes, status, fps, versa
     texto(linhaCheia, `Tela cheia: ${simNao(s.telaCheia)}`);
     texto(linhaPaisagem, `Paisagem: ${simNao(s.orientacao)}`);
     texto(linhaLigada, `Tela ligada: ${simNao(s.telaLigada)}`);
+    const e = escuta();
+    texto(linhaOuvi, `Ouvi: ${e.ouvi || '—'}`);
+    texto(linhaEscuta, `Escuta: ${e.motivo || '—'}`);
+    texto(linhaVoz, `Voz: ${voz()}`);
     texto(linhaTamanho, `Tela: ${janela.innerWidth} × ${janela.innerHeight} px (DPR ${janela.devicePixelRatio})`);
   }
 

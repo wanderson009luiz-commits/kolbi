@@ -12,6 +12,8 @@ const abrir = async (page, tamanho) => {
   if (tamanho) await page.setViewportSize(tamanho);
   await page.goto('/?parado=1');
   await page.evaluate(async () => {
+    // A página já tem o seu cartão e a sua legenda (main.js); estes testes usam os que criam aqui.
+    document.querySelectorAll('[data-teste="cartao"], [data-teste="legenda"]').forEach((e) => e.remove());
     const { criarCartao } = await import('./src/tela/cartao.js');
     const { criarLegenda } = await import('./src/tela/legenda.js');
     window.cartao = criarCartao({ raiz: document.body });

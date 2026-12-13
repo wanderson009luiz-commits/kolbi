@@ -1,5 +1,7 @@
 import { test, expect } from '@playwright/test';
-import { coletarErros } from './ajuda.js';
+import { coletarErros, instalarVoz } from './ajuda.js';
+
+test.beforeEach(({ page }) => instalarVoz(page));
 
 const tocarCanto = async (page, vezes = 3) => {
   for (let i = 0; i < vezes; i++) await page.touchscreen.tap(20, 20);

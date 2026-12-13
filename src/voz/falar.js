@@ -92,5 +92,7 @@ export function criarVoz({
     calar() { atual?.encerrar('cortado'); },
     falando: () => atual !== null,
     disponivel,
+    /** Para o painel: o que o aparelho tem para falar. */
+    situacao: () => (!disponivel() ? 'nenhuma' : escolherVoz() ? 'português' : 'sem português'),
   };
 }

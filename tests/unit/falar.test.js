@@ -190,3 +190,13 @@ it('speak que dispara onend na hora: fim e nenhum timer sobra', async () => {
   expect(voz.falando()).toBe(false);
   expect(vi.getTimerCount()).toBe(0);
 });
+
+it('situacao diz se há voz em português, sem português ou nenhuma', () => {
+  const pt = { name: 'pt', lang: 'pt-BR', localService: true };
+  const ingles = { name: 'en', lang: 'en-US', localService: true };
+  expect(criar(sinteseFalsa([ingles, pt])).situacao()).toBe('português');
+  expect(criar(sinteseFalsa([ingles])).situacao()).toBe('sem português');
+  expect(criar(sinteseFalsa([])).situacao()).toBe('sem português');
+  expect(criar(null).situacao()).toBe('nenhuma');
+  expect(criarVoz({ sintese: sinteseFalsa(), Fala: undefined }).situacao()).toBe('nenhuma');
+});
