@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { coletarErros, instalarVoz } from './ajuda.js';
+import { VERSAO } from '../../src/versao.js';
 
 test.beforeEach(({ page }) => instalarVoz(page));
 
@@ -37,7 +38,7 @@ test('mostra fps, expressão, status, tamanho e versão, e atualiza sozinho', as
   await expect(painel).toContainText('Tela cheia: não');
   await expect(painel).toContainText('Paisagem: não');
   await expect(painel).toContainText(/Tela: 891 × 411 px/);
-  await expect(painel).toContainText('Versão: 0.1.0');
+  await expect(painel).toContainText(`Versão: ${VERSAO}`);
   await expect(painel).toContainText('Bipes: sem som antes de acordar');
   await expect(painel.getByTestId('bipes')).toBeDisabled();
   await page.getByTestId('exp-curioso').click();

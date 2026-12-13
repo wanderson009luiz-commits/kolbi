@@ -1,5 +1,6 @@
 import { test, expect } from '@playwright/test';
 import { coletarErros } from './ajuda.js';
+import { VERSAO } from '../../src/versao.js';
 
 test('manifest de tela cheia e paisagem', async ({ request }) => {
   const m = await (await request.get('/manifest.webmanifest')).json();
@@ -31,7 +32,24 @@ test('versão nova apaga o cache antigo e arquivo fora do cache vem da rede', as
     await new Promise((ok) => { const t = setInterval(async () => { if ((await caches.keys()).every((n) => n !== 'kolbi-antigo')) { clearInterval(t); ok(); } }, 50); });
     return caches.keys();
   });
-  expect(nomes).toEqual(['kolbi-0.1.0']);
+  expect(nomes).toEqual([`kolbi-${VERSAO}`]);
   const status = await page.evaluate(async () => (await fetch('./teste-voz/index.html')).status);
   expect(status).toBe(200);
+});
+
+test('a ativação mexe só nos caches do Kolbi: o de outro app sobrevive e o kolbi velho some', async ({ page }) => {
+  await page.goto('/?parado=1');
+  await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+    await caches.open('outro-app-1');
+    await caches.open('kolbi-0.0.1');
+    for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister();
+  });
+  await page.reload();
+  const nomes = await page.evaluate(async () => {
+    await navigator.serviceWorker.ready;
+    await new Promise((ok) => { const t = setInterval(async () => { if (!(await caches.keys()).includes('kolbi-0.0.1')) { clearInterval(t); ok(); } }, 50); });
+    return (await caches.keys()).sort();
+  });
+  expect(nomes).toEqual(['outro-app-1', `kolbi-${VERSAO}`].sort());
 });

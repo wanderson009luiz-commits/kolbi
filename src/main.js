@@ -13,6 +13,7 @@ import { criarVoz } from './voz/falar.js';
 import { criarConversa } from './cabeca/conversa.js';
 import { criarAtendente } from './cerebro/atendente.js';
 import { VERSAO } from './versao.js';
+import { recarregarAoAtualizar } from './atualizar.js';
 
 const busca = new URLSearchParams(location.search);
 const motor = criarMotor({ parado: busca.get('parado') === '1' });
@@ -121,5 +122,7 @@ document.addEventListener('visibilitychange', () => {
   else if (document.body.dataset.acordado) atendente.parar();
 });
 
+// Versão nova assume sozinha e, com ele dormindo, a página recarrega.
+recarregarAoAtualizar({ podeRecarregar: () => document.body.dataset.acordado !== '1', recarregar: () => location.reload() });
 // Guarda o app no aparelho para abrir sem internet. Falha no registro não é erro para o Kolbi.
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});

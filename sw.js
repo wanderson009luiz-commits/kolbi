@@ -1,6 +1,7 @@
 // Service worker do Kolbi: guarda o app no aparelho e abre sem internet.
+// O endereço é dividido com outros apps: o activate só apaga caches kolbi-* e o fetch só olha o próprio.
 // Toda publicação sobe VERSAO aqui e em src/versao.js; sem isso, o A54 continua com o cache velho.
-const VERSAO = '0.1.0';
+const VERSAO = '0.2.0';
 const CACHE = `kolbi-${VERSAO}`;
 const ARQUIVOS = [
   './',
@@ -8,6 +9,7 @@ const ARQUIVOS = [
   './manifest.webmanifest',
   './src/main.js',
   './src/versao.js',
+  './src/atualizar.js',
   './src/base/carros.js',
   './src/base/consulta.js',
   './src/cabeca/carro.js',
@@ -46,7 +48,7 @@ self.addEventListener('install', (evento) => {
 self.addEventListener('activate', (evento) => {
   evento.waitUntil(
     caches.keys()
-      .then((nomes) => Promise.all(nomes.filter((n) => n !== CACHE).map((n) => caches.delete(n))))
+      .then((nomes) => Promise.all(nomes.filter((n) => n.startsWith('kolbi-') && n !== CACHE).map((n) => caches.delete(n))))
       .then(() => self.clients.claim()),
   );
 });
@@ -54,6 +56,6 @@ self.addEventListener('activate', (evento) => {
 self.addEventListener('fetch', (evento) => {
   if (evento.request.method !== 'GET') return;
   evento.respondWith(
-    caches.match(evento.request, { ignoreSearch: true }).then((guardado) => guardado || fetch(evento.request)),
+    caches.open(CACHE).then((cache) => cache.match(evento.request, { ignoreSearch: true })).then((guardado) => guardado || fetch(evento.request)),
   );
 });
