@@ -1,0 +1,68 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Conferir os números do Kolbi</title>
+<link rel="icon" href="data:,">
+<style>
+  /* Sem azul (#RRGG00) e nada de texto menor que #C98A00, como no resto do Kolbi. */
+  * { box-sizing: border-box; }
+  html { -webkit-text-size-adjust: 100%; }
+  body { margin: 0; background: #000; color: #FFCC00; font: 18px/1.35 system-ui, sans-serif; overflow-wrap: anywhere; }
+  main { max-width: 760px; margin: 0 auto; padding: 0 14px 40px; }
+  h1 { margin: 16px 0 8px; font-size: 26px; line-height: 1.15; color: #CCFF00; }
+  h2 { margin: 28px 0 10px; font-size: 20px; color: #CCFF00; }
+  p { margin: 6px 0; }
+  .pessoal { color: #C98A00; font-size: 16px; }
+  .barra { position: sticky; top: 0; z-index: 2; margin: 10px -14px 0; padding: 10px 14px; background: #000; border-bottom: 2px solid #665500; }
+  #contador { font-size: 24px; font-weight: 700; color: #CCFF00; }
+  #aviso-armazenamento { margin: 6px 0 0; color: #FF9900; font-size: 16px; }
+  .item, #sem-numero { scroll-margin-top: 64px; }
+  .item { margin: 0 0 18px; padding: 16px; border: 3px solid #665500; border-radius: 14px; }
+  .item[data-estado="certo"] { border-color: #66FF00; }
+  .item[data-estado="errado"] { border-color: #FF6600; }
+  .carro { margin: 0; font-size: 24px; font-weight: 700; line-height: 1.2; color: #CCFF00; }
+  .rotulo { margin: 10px 0 0; font-size: 16px; color: #C98A00; }
+  .selo { margin-left: 6px; padding: 1px 7px; border: 1px solid #C98A00; border-radius: 8px; font-size: 14px; }
+  .valor { margin: 2px 0 4px; font-size: 40px; font-weight: 800; line-height: 1.1; color: #FFEE00; }
+  .detalhe { margin: 4px 0; font-size: 18px; color: #FFCC00; }
+  .fontes { margin: 10px 0 0; padding: 0; list-style: none; font-size: 16px; }
+  .fontes li { margin: 0 0 4px; }
+  a { color: #FFCC00; }
+  .mudou { color: #FF9900; font-size: 16px; }
+  .botoes { display: flex; gap: 12px; margin-top: 14px; }
+  button { font: inherit; }
+  .botao { flex: 1; min-height: 64px; padding: 0 12px; border: 3px solid #FFCC00; border-radius: 14px; background: #000; color: #FFCC00; font-size: 24px; font-weight: 800; }
+  .botao.certo { border-color: #66FF00; color: #66FF00; }
+  .botao.errado { border-color: #FF6600; color: #FF6600; }
+  .botao.certo[aria-pressed="true"] { background: #66FF00; color: #000; }
+  .botao.errado[aria-pressed="true"] { background: #FF6600; color: #000; }
+  .botao:focus-visible, textarea:focus-visible, input:focus-visible, a:focus-visible { outline: 4px solid #CCFF00; outline-offset: 2px; }
+  .qual { margin-top: 12px; }
+  .qual label, .campo-falta label { display: block; font-size: 18px; font-weight: 700; }
+  .aviso-wis { margin: 4px 0 6px; font-size: 16px; color: #FF9900; }
+  textarea, input[type="text"] { display: block; width: 100%; min-height: 56px; padding: 10px 12px; border: 3px solid #C98A00; border-radius: 12px; background: #000; color: #FFEE00; font: inherit; font-size: 20px; }
+  .campo-falta { margin: 12px 0 0; }
+  .campo-falta label { margin-bottom: 4px; color: #FFCC00; }
+  .falta .detalhe { color: #C98A00; font-size: 16px; }
+  .copiar { width: 100%; flex: none; }
+  .mensagem { min-height: 24px; font-size: 18px; color: #CCFF00; }
+  .resultado { margin-top: 8px; min-height: 160px; font-size: 16px; }
+  .versao { color: #C98A00; font-size: 16px; }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<main id="conferir">
+  <h1>Conferir os números do Kolbi</h1>
+  <p>Compare cada número com o manual do carro e toque em Certo ou Errado. No fim, toque em Copiar resultado.</p>
+  <p class="pessoal">Página pessoal. Não é um canal da Mercedes-Benz.</p>
+  <div class="barra">
+    <div id="contador" data-teste="contador" role="status"></div>
+    <p id="aviso-armazenamento" data-teste="aviso-armazenamento" hidden>Este aparelho não deixa guardar as respostas. Elas valem só até fechar esta página.</p>
+  </div>
+</main>
+<script type="module" src="./conferir.js"></script>
+</body>
+</html>

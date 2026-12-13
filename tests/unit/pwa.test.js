@@ -20,3 +20,11 @@ it('ícones com o tamanho certo', () => {
   expect(tam('icons/icon-512.png')).toEqual([512, 512]);
   expect(tam('icons/icon-maskable-512.png')).toEqual([512, 512]);
 });
+it('conferir/ e teste-voz/ ficam fora do cache: são páginas de apoio, abertas pela rede', () => {
+  expect(sw).not.toContain('conferir');
+  expect(sw).not.toContain('teste-voz');
+});
+it('o workflow publica conferir/ junto com o app', () => {
+  const pages = readFileSync('.github/workflows/pages.yml', 'utf8');
+  expect(pages).toMatch(/for item in [^\n]*\bconferir\b/);
+});

@@ -63,7 +63,7 @@ jobs:
       - name: Copiar só o app para _site
         run: |
           mkdir _site
-          for item in index.html manifest.webmanifest sw.js src icons teste-voz; do
+          for item in index.html manifest.webmanifest sw.js src icons teste-voz conferir; do
             if [ -e "$item" ]; then
               cp -r "$item" _site/
             fi
