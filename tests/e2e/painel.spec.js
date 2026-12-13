@@ -38,7 +38,6 @@ test('mostra fps, expressão, status, tamanho e versão, e atualiza sozinho', as
   await expect(painel).toContainText('Versão: 0.1.0');
   await expect(painel).toContainText('Bipes: sem som antes de acordar');
   await expect(painel.getByTestId('bipes')).toBeDisabled();
-  await page.evaluate(() => window.dispatchEvent(new Event('resize')));
   await page.getByTestId('exp-curioso').click();
   await expect(painel).toContainText('Expressão: curioso');
 });
@@ -100,7 +99,7 @@ test('4 toques rápidos: o quarto não fecha nem aperta nada', async ({ page }) 
   await expect(page.locator('body')).not.toHaveAttribute('data-gravando', '1');
 });
 
-test('toque que começa no canto e termina fora não conta como toque', async ({ page }) => {
+test('um toque fora do canto no meio zera a contagem', async ({ page }) => {
   await page.goto('/?parado=1');
   await page.getByTestId('acordar').click();
   await tocarCanto(page, 2);
@@ -158,6 +157,18 @@ test('sair do modo gravação não traz de volta a dica que já sumiu', async ({
 });
 
 test('o status reflete o que o acordar conseguiu', async ({ page }) => {
+  const erros = coletarErros(page);
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'wakeLock', { value: { request: async () => { throw new DOMException('negado', 'NotAllowedError'); } } });
+  });
+  await page.goto('/?debug=1&parado=1');
+  await page.getByTestId('acordar').click();
+  await expect(page.locator('body')).toHaveAttribute('data-acordado', '1');
+  await expect(page.getByTestId('painel')).toContainText('Tela ligada: não');
+  expect(erros).toEqual([]);
+});
+
+test('a tela ligada pedida ao abrir aparece no painel como "sim"', async ({ page }) => {
   await page.addInitScript(() => {
     Object.defineProperty(navigator, 'wakeLock', { value: { request: async () => ({ released: false, addEventListener() {} }) } });
   });
