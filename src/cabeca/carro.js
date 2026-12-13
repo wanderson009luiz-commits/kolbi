@@ -50,7 +50,7 @@ const UNIDADES_DE_MEDIDA = new Set(
 );
 const TEM_UNIDADE = (p, i) => UNIDADES_DE_MEDIDA.has(p[i + 1]) || (p[i + 1] === 'por' && ['hora', 'minuto'].includes(p[i + 2]));
 /** Antes destas palavras, "a 200" ou "e 350" só pode ser nome de carro. */
-const ANTES_DO_MODELO = new Set(['do', 'da', 'no', 'na', 'um', 'uma', 'num', 'numa', 'pro', 'pra', 'classe', 'mercedes']);
+const ANTES_DO_MODELO = new Set(['do', 'da', 'dos', 'das', 'no', 'na', 'um', 'uma', 'num', 'numa', 'pro', 'pra', 'classe', 'mercedes']);
 
 const VANS = new Set('sprinter vito citan metris actros atego accelo axor arocs'.split(' '));
 const OUTROS = new Set(
@@ -179,7 +179,8 @@ export function lerCarro(entrada, conhecidos, series = []) {
     const numero = p[i];
     // nome comum no meio da frase: "calibra a 35", "roda a 120" são medida; só vira carro com sinal de que é carro
     if (s.comum && p[s.inicio - 1] !== 'classe' && ![...p.slice(0, s.inicio), ...p.slice(i + 1)].every((t) => SO_O_NOME.has(t))) {
-      if (amg ? !(p.includes('amg') || temAno) : !(base.some((b) => b.numero === numero) || ANTES_DO_MODELO.has(p[s.inicio - 1]))) continue;
+      const apoio = ANTES_DO_MODELO.has(p[s.inicio - 1]);
+      if (amg ? !(p.includes('amg') || temAno || apoio) : !(base.some((b) => b.numero === numero) || apoio)) continue;
     }
     const sufixos = amg ? [] : base.filter((b) => b.sigla === s.sigla && b.numero === numero);
     let candidato;
@@ -200,7 +201,7 @@ export function lerCarro(entrada, conhecidos, series = []) {
     // um nome comum ("a", "se", "e") sozinho na frase, ou depois de "classe", é nome de carro
     const resto = [...p.slice(0, s.inicio), ...p.slice(fimDoModelo + 1)];
     const soONome = resto.every((t) => SO_O_NOME.has(t));
-    const classe = s.comum && p[s.inicio - 1] !== 'classe' && !soONome ? comuns : firmes;
+    const classe = s.comum && p[s.inicio - 1] !== 'classe' && !soONome && !(amg && ANTES_DO_MODELO.has(p[s.inicio - 1])) ? comuns : firmes;
     classe.push(candidato);
   }
 

@@ -908,6 +908,20 @@ describe('rodada 2: medida dita em voz alta e troca de carro', () => {
       expect(c.carro()).toBeNull();
     });
 
+  it.each([['quanto de óleo do A 35', 'A 35'], ['óleo da A 45', 'A 45'], ['óleo do E 53', 'E 53']])('"%s" é modelo fora da base', (frase, nome) => {
+    const c = comAtivo();
+    expect(c.entender([frase]).fala).toBe(`${nome} ainda não está na minha base. Confere no WIS.`);
+    expect(c.carro()).toBeNull();
+  });
+
+  it.each(['calibra a 35 libras', 'pneu calibrado a 35', 'pneu a 35 libras', 'baixou pra 35 libras'])('"%s" não fala de outro carro', (frase) => {
+    const c = comAtivo();
+    const r = c.entender([frase]);
+    expect(r.fala).not.toContain('ainda não está na minha base');
+    expect(r.fala).not.toBe('De qual carro? Fala o modelo e o ano.');
+    expect(c.carro().versao.id).toBe('c200-w206');
+  });
+
   it('C 200 2022 por favor', () => {
     const c = comAtivo();
     expect(c.entender(['C 200 2022 por favor']).cartao.titulo).toBe('C 200 · 2022 · W206');

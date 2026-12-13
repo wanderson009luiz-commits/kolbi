@@ -328,8 +328,12 @@ describe('lerCarro: rodada 1', () => {
     expect(lerAnoSolto(palavras('34'))).toBe(2034);
   });
 
-  it('AMG com sigla comum no meio da frase, sem ano, classe ou amg: o número é ignorado, não é ambíguo', () => {
-    expect(ler('quanto de óleo do a 35')).toMatchObject({ ambiguo: false, desconhecido: null });
+  it('AMG com sigla comum depois de "do/da/no/na...": modelo fora da base, não ambíguo', () => {
+    expect(ler('quanto de óleo do a 35')).toMatchObject({ ambiguo: false, desconhecido: 'A 35' });
+    expect(ler('óleo da A 45')).toMatchObject({ ambiguo: false, desconhecido: 'A 45' });
+    expect(ler('óleo do E 53')).toMatchObject({ ambiguo: false, desconhecido: 'E 53' });
+    expect(ler('baixou pra 35 libras')).toMatchObject({ desconhecido: null });
+    expect(ler('pneu calibrado a 35')).toMatchObject({ desconhecido: null, ambiguo: false });
   });
 });
 
