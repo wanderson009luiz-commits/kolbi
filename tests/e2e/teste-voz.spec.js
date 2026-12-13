@@ -114,3 +114,58 @@ test('gravação que falha ao começar solta o microfone e fecha o áudio', asyn
   await expect.poll(() => page.evaluate(tudoSolto)).toBe(true);
   expect(erros).toEqual([]);
 });
+
+test('depois da frase 20 aparece o resumo, com modelo e número errados contados como erro', async ({ page }) => {
+  const erros = coletarErros(page);
+  // Repete cada frase como está escrita, menos duas: ouve "GLC 200" no lugar de "C 200" e "52" no lugar de "5,2".
+  await page.addInitScript(() => {
+    window.SpeechRecognition = window.webkitSpeechRecognition = class {
+      start() {
+        const ouvido = document.getElementById('texto').textContent.replace('C 200', 'GLC 200').replace('5,2', '52');
+        setTimeout(() => this.onresult && this.onresult({ results: [[{ transcript: ouvido }]] }), 20);
+        setTimeout(() => this.onend && this.onend(), 40);
+      }
+      stop() {} abort() {}
+    };
+  });
+  await page.goto('/teste-voz/');
+  for (let n = 1; n <= 20; n++) {
+    await expect(page.getByTestId('frase-atual')).toContainText(`Frase ${n} de 20`);
+    await page.getByTestId('falar').click();
+    await expect(page.getByTestId('pontos')).toContainText('termos');
+    await page.getByTestId('proxima').click();
+  }
+  await expect(page.getByTestId('resumo')).toBeVisible();
+  await expect(page.getByTestId('resumo')).toHaveText('Navegador, microfone do A54: 95% dos termos certos, 18 de 20 frases perfeitas.');
+  expect(erros).toEqual([]);
+});
+
+test('um toque logo depois do fim da gravação não começa outra por cima (corte dos 6 s)', async ({ page }) => {
+  const erros = coletarErros(page);
+  await page.goto('/teste-voz/');
+  await page.getByRole('button', { name: 'Gravação' }).click();
+  const falar = page.getByTestId('falar');
+  await falar.click();
+  await expect(falar).toHaveText('Parar');
+  // Toca em "Parar" e, no instante em que o botão volta a "Gravar", toca de novo:
+  // é o dedo que chega em "Parar" junto com o corte dos 6 s.
+  await page.evaluate(() => new Promise((resolve) => {
+    const botao = document.querySelector('[data-teste="falar"]');
+    new MutationObserver((_, observador) => {
+      if (botao.textContent !== 'Gravar') return;
+      observador.disconnect();
+      botao.click();
+      resolve();
+    }).observe(botao, { childList: true });
+    botao.click();
+  }));
+  await page.waitForTimeout(600);
+  expect(await falar.evaluate((b) => [b.textContent, b.disabled])).toEqual(['Gravar', false]);
+  await expect(page.getByTestId('pontos')).toContainText('Gravado');
+  // Passada a pausa, o botão volta a gravar.
+  await falar.click();
+  await expect(falar).toHaveText('Parar');
+  await falar.click();
+  await expect(falar).toHaveText('Gravar');
+  expect(erros).toEqual([]);
+});

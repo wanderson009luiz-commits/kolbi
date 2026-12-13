@@ -9,12 +9,18 @@ import { salvarResultado, listarResultados, limparResultados, montarExport } fro
 const $ = (id) => document.getElementById(id);
 const MICS = { a54: 'do A54', lapela: 'de lapela' };
 
-const estado = { modo: 'navegador', mic: 'a54', indice: 0, ocupado: false, gravacao: null };
+/** Depois que uma gravação termina, um toque em "Gravar" não vale por este tempo: quem toca em "Parar"
+ * bem no corte dos 6 s acerta o botão já como "Gravar", e a gravação nova apagaria a boa.
+ * Repetir, Próxima e as trocas liberam na hora (limparTentativa). */
+const PAUSA_DEPOIS_DE_GRAVAR_MS = 400;
+
+const estado = { modo: 'navegador', mic: 'a54', indice: 0, ocupado: false, gravacao: null, fimDaGravacao: -Infinity };
 
 const mostrarMensagem = (texto = '') => { $('mensagem').textContent = texto; };
 
-/** Apaga os pontos, o que o celular entendeu e a mensagem da tentativa anterior. */
+/** Apaga os pontos, o que o celular entendeu e a mensagem da tentativa anterior, e libera o próximo "Gravar". */
 function limparTentativa() {
+  estado.fimDaGravacao = -Infinity;
   $('pontos').textContent = '';
   $('transcricao').textContent = '';
   mostrarMensagem();
@@ -113,6 +119,7 @@ async function falarNoNavegador() {
 async function gravar() {
   const frase = FRASES[estado.indice];
   if (estado.gravacao) { estado.gravacao.parar(); return; }
+  if (performance.now() - estado.fimDaGravacao < PAUSA_DEPOIS_DE_GRAVAR_MS) return;
   estado.ocupado = true;
   mostrarMensagem();
   atualizarBotoes();
@@ -128,6 +135,7 @@ async function gravar() {
     if (erro && erro.name === 'NotAllowedError') mostrarMensagem('Microfone bloqueado. Libere o microfone nas configurações do Chrome.');
     else mostrarMensagem('Não deu para gravar. Tente de novo.');
   } finally {
+    if (estado.gravacao) estado.fimDaGravacao = performance.now();
     estado.gravacao = null;
     estado.ocupado = false;
     atualizarBotoes();
