@@ -412,3 +412,75 @@ it('ultimo: o que ouviu (limpo) e o motivo', async () => {
   await m.dizerOuvido(['x']);
   expect(m.atendente.ultimo()).toEqual({ ouvi: 'óleo da ••• do carro', motivo: 'ok' });
 });
+
+// ------------------------------------------------------------------ falhas
+
+for (const motivo of ['sem-internet', 'sem-suporte', 'sem-microfone', 'erro', 'bloqueado']) {
+  it(`${motivo}: esconde o cartão que estava na tela`, async () => {
+    const m = montar({ cartaoVisivel: true });
+    m.atendente.tocar();
+    await m.tempo(0);
+    m.ouvido.ultima().resolver({ ok: false, motivo });
+    await m.tempo(0);
+    expect(m.cartao.esconder).toHaveBeenCalled();
+  });
+}
+
+for (const motivo of ['vazio', 'cancelado']) {
+  it(`${motivo}: deixa o cartão na tela`, async () => {
+    const m = montar({ cartaoVisivel: true });
+    m.atendente.tocar();
+    await m.tempo(0);
+    m.ouvido.ultima().resolver({ ok: false, motivo });
+    await m.tempo(0);
+    expect(m.cartao.esconder).not.toHaveBeenCalled();
+  });
+}
+
+it('conversa.entender lançando erro: fala o erro, esconde o cartão e volta ao neutro', async () => {
+  const m = montar({ cartaoVisivel: true });
+  m.conversa.entender.mockImplementation(() => { throw new Error('quebrou'); });
+  await m.ate();
+  await m.dizerOuvido(['óleo']);
+  expect(m.voz.falas.at(-1)).toBe('Deu um erro aqui. Tenta de novo.');
+  expect(m.cartao.esconder).toHaveBeenCalled();
+  expect(m.atendente.ultimo().motivo).toBe('erro');
+  m.voz.terminar();
+  await m.tempo(0);
+  expect(m.atendente.estado()).toBe('parado');
+  expect(m.humor.atual()).toBe('neutro');
+});
+
+it('exceção inesperada dentro de responder: volta a parado e neutro, sem olhos presos em pensando', async () => {
+  const m = montar();
+  m.cartao.mostrar.mockImplementation(() => { throw new Error('inesperado'); });
+  m.atendente.tocar();
+  await m.tempo(0);
+  await m.dizerOuvido(['óleo']);
+  await m.tempo(PENSAR_MS);
+  expect(m.atendente.estado()).toBe('parado');
+  expect(m.humor.atual()).toBe('neutro');
+});
+
+it('exceção de um ciclo que já foi cortado não mexe no ciclo novo', async () => {
+  const m = montar();
+  m.cartao.mostrar.mockImplementation(() => {
+    m.atendente.parar();
+    m.atendente.tocar(); // ciclo novo, já ouvindo
+    throw new Error('inesperado');
+  });
+  m.atendente.tocar();
+  await m.tempo(0);
+  await m.dizerOuvido(['óleo'], 0);
+  await m.tempo(PENSAR_MS);
+  expect(m.atendente.estado()).toBe('ouvindo');
+  expect(m.humor.atual()).toBe('ouvindo');
+});
+
+it('acordar não vira rejeição: uma exceção volta a parado e neutro', async () => {
+  const m = montar();
+  m.voz.falar.mockImplementation(() => { throw new Error('inesperado'); });
+  await expect(m.atendente.acordar()).resolves.toBeUndefined();
+  expect(m.atendente.estado()).toBe('parado');
+  expect(m.humor.atual()).toBe('neutro');
+});

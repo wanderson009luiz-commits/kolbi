@@ -60,7 +60,15 @@ export function criarAtendente({ ouvido, voz, conversa, humor, motor, cartao, le
     voz.calar();
   }
 
-  const solto = (promessa) => { promessa.catch(() => { estado = 'parado'; }); };
+  /** Erro inesperado: se o ciclo ainda é o atual, volta a parado e aos olhos neutros (nunca presos em pensando). */
+  function falhou(meu) {
+    if (meu !== ciclo) return;
+    estado = 'parado';
+    try { humor.mostrar('neutro'); } catch { /* o humor também falhou: nada mais a fazer */ }
+  }
+
+  /** Roda a promessa sem esperar; o ciclo é o que estava valendo quando ela nasceu. */
+  const solto = (promessa) => { const meu = ciclo; promessa.catch(() => falhou(meu)); };
 
   /** A primeira chamada a voz.falar acontece já aqui, sem await antes: o Chrome só libera a voz dentro de um gesto. */
   async function dizer(texto, meu, { manterLegenda = false } = {}) {
@@ -123,6 +131,7 @@ export function criarAtendente({ ouvido, voz, conversa, humor, motor, cartao, le
       else { humor.mostrar('curioso'); legenda.mostrar(TEXTOS.naoOuvi, { ms: LEGENDA_AVISO_MS }); }
       return;
     }
+    cartao.esconder(); // o cartão velho não responde a uma pergunta que não chegou
     const fala = FALAS_DE_ERRO[motivo] ?? FALAS_DE_ERRO.erro;
     const bloqueado = motivo === 'bloqueado';
     humor.mostrar('falando', Infinity);
@@ -138,9 +147,11 @@ export function criarAtendente({ ouvido, voz, conversa, humor, motor, cartao, le
     async acordar() {
       if (estado !== 'parado') return;
       const meu = ++ciclo;
-      humor.mostrar('feliz', Infinity);
-      if (!(await dizer(TEXTOS.saudacao, meu))) return;
-      solto(escutar(true, true));
+      try {
+        humor.mostrar('feliz', Infinity);
+        if (!(await dizer(TEXTOS.saudacao, meu))) return;
+        solto(escutar(true, true));
+      } catch { falhou(meu); } // quem chama acordar() não precisa tratar rejeição
     },
 
     tocar() {
