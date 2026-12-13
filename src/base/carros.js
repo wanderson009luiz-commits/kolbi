@@ -287,7 +287,7 @@ const CINCO_NORMAS = [...QUATRO_NORMAS, '229.72'];
 export const DADOS = [
   // Classe C W205
   dado('w205-c180-oleo-2015', 'W205', ['C 180'], [2015, 2018], oleo('7,0', 'Pelo manual de 2018'), 'w205-2018-oleo'),
-  dado('w205-c180-oleo-2019', 'W205', ['C 180'], [2019, 2021], oleo('7,0'), 'w205-2020-oleo', 'w205-2018-oleo'),
+  dado('w205-c180-oleo-2019', 'W205', ['C 180'], [2019, 2021], oleo('7,0', 'Tipo 205.040; o 205.076 leva 6,6 L'), 'w205-2020-oleo', 'w205-2018-oleo'),
   dado('w205-c180-norma-2015', 'W205', ['C 180'], [2015, 2018], norma(['229.3', '229.5', '229.51', '229.52', '229.6'], { nota: 'Pelo manual de 2018' }), 'w205-2018-norma'),
   dado('w205-c180-norma-2019', 'W205', ['C 180'], [2019, 2021], norma(['229.3', '229.5', '229.51', '229.52', '229.6']), 'w205-2020-norma', 'w205-2018-norma'),
   dado('w205-c180-tanque-2015', 'W205', ['C 180'], [2015, 2018], tanque('41 ou 66', '7', 'Pelo manual de 2018'), 'w205-2018-tanque'),
