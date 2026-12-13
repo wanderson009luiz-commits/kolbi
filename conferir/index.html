@@ -15,10 +15,23 @@
   h2 { margin: 28px 0 10px; font-size: 20px; color: #CCFF00; }
   p { margin: 6px 0; }
   .pessoal { color: #C98A00; font-size: 16px; }
-  .barra { position: sticky; top: 0; z-index: 2; margin: 10px -14px 0; padding: 10px 14px; background: #000; border-bottom: 2px solid #665500; }
-  #contador { font-size: 24px; font-weight: 700; color: #CCFF00; }
+  .barra { position: sticky; top: 0; z-index: 2; margin: 10px -14px 0; padding: 8px 14px; background: #000; border-bottom: 2px solid #665500; }
+  .linha-barra { display: flex; align-items: center; gap: 8px; }
+  #contador { flex: 1; min-width: 0; font-size: 22px; font-weight: 700; color: #CCFF00; white-space: nowrap; }
+  .botao-barra { flex: none; min-height: 48px; padding: 0 14px; border: 3px solid #FFCC00; border-radius: 12px; background: #000; color: #FFCC00; font-size: 18px; font-weight: 800; }
+  .caixa-copia { display: flex; gap: 8px; align-items: flex-start; margin-top: 6px; }
+  .caixa-copia .resultado { flex: 1; min-width: 0; }
+  .indice { display: grid; grid-template-columns: 1fr; gap: 10px; }
+  @media (min-width: 560px) { .indice { grid-template-columns: 1fr 1fr; } }
+  .serie { display: flex; justify-content: space-between; align-items: center; gap: 10px; min-height: 56px; padding: 8px 14px; border: 3px solid #665500; border-radius: 12px; background: #000; color: #FFCC00; font-size: 18px; text-align: left; }
+  .serie[data-completo="true"] { border-color: #66FF00; }
+  .serie-nome { font-weight: 700; }
+  .serie-feitos { flex: none; color: #C98A00; font-size: 16px; }
+  .series { margin: 6px 0 0; padding: 0; list-style: none; font-size: 18px; font-weight: 700; color: #CCFF00; }
+  .series li { margin: 0 0 3px; }
+  @media (max-width: 480px) { .palavra { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; } }
   #aviso-armazenamento { margin: 6px 0 0; color: #FF9900; font-size: 16px; }
-  .item, #sem-numero { scroll-margin-top: 64px; }
+  .item, .grupo { scroll-margin-top: calc(var(--barra, 64px) + 8px); }
   .item { margin: 0 0 18px; padding: 16px; border: 3px solid #665500; border-radius: 14px; }
   .item[data-estado="certo"] { border-color: #66FF00; }
   .item[data-estado="errado"] { border-color: #FF6600; }
@@ -46,9 +59,9 @@
   .campo-falta { margin: 12px 0 0; }
   .campo-falta label { margin-bottom: 4px; color: #FFCC00; }
   .falta .detalhe { color: #C98A00; font-size: 16px; }
-  .copiar { width: 100%; flex: none; }
-  .mensagem { min-height: 24px; font-size: 18px; color: #CCFF00; }
-  .resultado { margin-top: 8px; min-height: 160px; font-size: 16px; }
+  .mensagem { margin: 4px 0 0; font-size: 18px; color: #CCFF00; }
+  .mensagem:empty { display: none; }
+  .resultado { min-height: 110px; max-height: 30vh; font-size: 16px; }
   .versao { color: #C98A00; font-size: 16px; }
   [hidden] { display: none !important; }
 </style>
@@ -56,12 +69,25 @@
 <body>
 <main id="conferir">
   <h1>Conferir os números do Kolbi</h1>
-  <p>Compare cada número com o manual do carro e toque em Certo ou Errado. No fim, toque em Copiar resultado.</p>
+  <p>Compare cada número com o manual do carro e toque em Certo ou Errado. Pode parar e continuar outro dia. Quando quiser, toque em Copiar e cole o texto na conversa do projeto.</p>
   <p class="pessoal">Página pessoal. Não é um canal da Mercedes-Benz.</p>
-  <div class="barra">
-    <div id="contador" data-teste="contador" role="status"></div>
+  <div class="barra" id="barra">
+    <div class="linha-barra">
+      <div id="contador" data-teste="contador" role="status"></div>
+      <button type="button" class="botao-barra" id="ir-series" data-teste="ir-series">Séries</button>
+      <button type="button" class="botao-barra" id="copiar" data-teste="copiar">Copiar</button>
+    </div>
+    <p id="mensagem" class="mensagem" role="status" data-teste="mensagem"></p>
+    <div id="caixa-copia" class="caixa-copia" hidden>
+      <textarea id="resultado" class="resultado" readonly rows="5" data-teste="resultado" aria-label="Resultado para copiar"></textarea>
+      <button type="button" class="botao-barra" id="fechar" data-teste="fechar">Fechar</button>
+    </div>
     <p id="aviso-armazenamento" data-teste="aviso-armazenamento" hidden>Este aparelho não deixa guardar as respostas. Elas valem só até fechar esta página.</p>
   </div>
+  <section class="grupo" id="indice-bloco" data-teste="indice">
+    <h2>Escolha a série</h2>
+    <div class="indice" id="indice"></div>
+  </section>
 </main>
 <script type="module" src="./conferir.js"></script>
 </body>

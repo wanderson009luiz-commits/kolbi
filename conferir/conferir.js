@@ -20,6 +20,12 @@ const ROTULOS = {
 };
 
 const semRepetir = (lista) => [...new Set(lista)];
+
+/**
+ * A linha inteira da base como texto, sem `fontes` e `situacao`: qualquer outra mudança (número, detalhe, fala, série,
+ * modelo, anos) faz a resposta antiga deixar de valer.
+ */
+export const assinar = (linha) => JSON.stringify(Object.keys(linha).filter((k) => k !== 'fontes' && k !== 'situacao').sort().map((k) => [k, linha[k]]));
 const sigla = (modelo) => modelo.split(' ')[0];
 const familia = (s) => (s.length === 1 ? `Classe ${s}` : s);
 
@@ -37,8 +43,9 @@ const situacaoJunta = (linhas) => (linhas.every((l) => l.situacao === 'confirmad
  * Os números da base como a página os mostra: um item por versão, um por dado, e as linhas iguais de
  * roda, pneu, freio e arrefecimento juntas num item só (`ids` guarda todas).
  * @param {import('../src/tipos.js').Base} [base]
- * @returns {{id: string, ids: string[], grupo: string, titulo: string, rotulo: string, valor: string, detalhe: string,
- *   fontes: import('../src/tipos.js').Fonte[], situacao: import('../src/tipos.js').Situacao}[]}
+ * `assinaturas`: a assinatura da linha da base de cada id. `linhas`: só nos itens juntados, uma por série.
+ * @returns {{id: string, ids: string[], assinaturas: Record<string, string>, grupo: string, titulo: string, linhas?: string[],
+ *   rotulo: string, valor: string, detalhe: string, fontes: import('../src/tipos.js').Fonte[], situacao: import('../src/tipos.js').Situacao}[]}
  */
 export function itens(base = BASE_REAL) {
   const { FONTES, VERSOES, DADOS } = base;
@@ -59,22 +66,20 @@ export function itens(base = BASE_REAL) {
   const juntas = new Map([...porChave].filter(([, linhas]) => linhas.length > 1));
 
   const itemDeVersao = (v) => ({
-    id: v.id, ids: [v.id], grupo: grupoDa(v.serie), titulo: `${v.modelo} · ${anos(v.de, v.ate)}`, rotulo: 'Motor',
+    id: v.id, ids: [v.id], assinaturas: { [v.id]: assinar(v) }, grupo: grupoDa(v.serie), titulo: `${v.modelo} · ${anos(v.de, v.ate)}`, rotulo: 'Motor',
     valor: v.motor, detalhe: v.resumo, fontes: fontesDe([v]), situacao: v.situacao,
   });
   const itemDeDado = (d) => ({
-    id: d.id, ids: [d.id], grupo: grupoDa(d.serie),
+    id: d.id, ids: [d.id], assinaturas: { [d.id]: assinar(d) }, grupo: grupoDa(d.serie),
     titulo: `${d.modelos === null ? `Todos os modelos ${d.serie}` : d.modelos.join(', ')} · ${anos(d.de, d.ate)}`,
     rotulo: ROTULOS[d.campo], valor: d.valor, detalhe: d.detalhe, fontes: fontesDe([d]), situacao: d.situacao,
   });
   const itemJunto = (linhas) => {
     const [d] = linhas;
-    const quem = linhas.map((l) => {
-      const resto = [l.modelos === null ? null : l.modelos.join(', '), l.de === null && l.ate === null ? null : anos(l.de, l.ate)].filter(Boolean);
-      return resto.length > 0 ? `${l.serie} (${resto.join(', ')})` : l.serie;
-    });
+    const quem = linhas.map((l) => [grupoDa(l.serie), l.modelos === null ? null : l.modelos.join(', '), anos(l.de, l.ate)].filter(Boolean).join(' · '));
     return {
-      id: d.id, ids: linhas.map((l) => l.id), grupo: GRUPO_VARIAS, titulo: `Séries ${quem.join(', ')}`,
+      id: d.id, ids: linhas.map((l) => l.id), assinaturas: Object.fromEntries(linhas.map((l) => [l.id, assinar(l)])),
+      grupo: GRUPO_VARIAS, titulo: `Vale para ${linhas.length} séries`, linhas: quem,
       rotulo: ROTULOS[d.campo], valor: d.valor, detalhe: d.detalhe, fontes: fontesDe(linhas), situacao: situacaoJunta(linhas),
     };
   };
@@ -111,26 +116,26 @@ export const tituloDaVersao = (v) => `${v.modelo} · ${anos(v.de, v.ate)}`;
 
 // ---------------------------------------------------------------- respostas
 
-/** A resposta vale para o número que estava na tela: se o valor ou o detalhe mudou, ela não vale mais. */
-const vale = (r, item) => r !== undefined && r.valor === item.valor && r.detalhe === item.detalhe;
+/** A resposta vale só para a linha da base que estava na tela: se qualquer coisa dela mudou, a resposta não vale mais. */
+const vale = (r, item, id) => r !== undefined && r.assinatura === item.assinaturas[id];
 
 /**
  * Como o item está agora. `estado` só existe quando todos os ids têm resposta válida e igual.
- * `mudou`: havia resposta, mas o número mudou desde então.
+ * `mudou`: havia resposta, mas a linha da base mudou desde então.
  * @returns {{estado: 'certo'|'errado'|null, texto: string, mudou: boolean}}
  */
 export function situacaoDoItem(item, respostas) {
   const dele = item.ids.map((id) => respostas[id]);
-  const validas = dele.filter((r) => vale(r, item));
-  const mudou = dele.some((r) => r !== undefined && !vale(r, item));
+  const validas = dele.filter((r, i) => vale(r, item, item.ids[i]));
+  const mudou = dele.some((r, i) => r !== undefined && !vale(r, item, item.ids[i]));
   const todas = validas.length === item.ids.length && validas.every((r) => r.estado === validas[0].estado);
-  return todas ? { estado: validas[0].estado, texto: validas[0].texto ?? '', mudou } : { estado: null, texto: '', mudou };
+  return todas ? { estado: validas[0].estado, texto: validas[0].texto, mudou } : { estado: null, texto: '', mudou };
 }
 
-/** Guarda a resposta em todos os ids do item, com o valor e o detalhe que ele viu. */
+/** Guarda a resposta em todos os ids do item, com a assinatura da linha que ele viu. */
 export function responder(respostas, item, estado, texto = '') {
   const novas = { ...respostas };
-  for (const id of item.ids) novas[id] = { estado, texto, valor: item.valor, detalhe: item.detalhe };
+  for (const id of item.ids) novas[id] = { estado, texto, assinatura: item.assinaturas[id] };
   return novas;
 }
 
@@ -154,15 +159,15 @@ export function preenchidas(lista, textos) {
 
 const emUmaLinha = (texto) => texto.replace(/\s+/g, ' ').trim();
 
-/** O texto que ele copia e manda: uma linha por id respondido, uma por falta preenchida e o total. */
+/** O texto que ele copia e manda: uma linha por id respondido, com o número que ele viu, uma por falta preenchida e o total. */
 export function resumo(lista, respostas, faltasPreenchidas = []) {
   const linhas = [`Kolbi ${VERSAO}, conferência`];
   for (const item of lista) {
     for (const id of item.ids) {
       const r = respostas[id];
-      if (!vale(r, item)) continue;
-      const texto = emUmaLinha(r.texto ?? '');
-      linhas.push(r.estado === 'certo' ? `${id}: certo` : `${id}: errado${texto ? ` → ${texto}` : ''}`);
+      if (!vale(r, item, id)) continue;
+      const texto = emUmaLinha(r.texto);
+      linhas.push(r.estado === 'certo' ? `${id} (${item.valor}): certo` : `${id} (${item.valor}): errado${texto ? ` → ${texto}` : ''}`);
     }
   }
   for (const f of faltasPreenchidas) linhas.push(`falta ${f.versao} ${f.campo} → ${emUmaLinha(f.texto)}`);
@@ -174,10 +179,19 @@ export function resumo(lista, respostas, faltasPreenchidas = []) {
 // ---------------------------------------------------------------- armazenamento
 
 const ehObjeto = (x) => x !== null && typeof x === 'object' && !Array.isArray(x);
+const ehTexto = (x) => typeof x === 'string';
+const soBem = (dado, serve) => (ehObjeto(dado) ? Object.fromEntries(Object.entries(dado).filter(([, v]) => serve(v))) : {});
 
-/** Lê o que ficou guardado. `guarda: false` = o aparelho não deixa guardar; a página funciona do mesmo jeito. */
+const respostaBemFormada = (r) => ehObjeto(r) && (r.estado === 'certo' || r.estado === 'errado') && ehTexto(r.texto) && ehTexto(r.assinatura);
+const digitadoBemFormado = (d) => ehObjeto(d) && ehTexto(d.texto) && ehTexto(d.assinatura);
+
+/**
+ * Lê o que ficou guardado; só fica o que está bem formado, o resto some e o item volta a ficar sem resposta.
+ * `digitados`: o que ele escreveu em "Qual é o certo?", por item, para não se perder ao desfazer o Errado.
+ * `guarda: false` = o aparelho não deixa guardar; a página funciona do mesmo jeito.
+ */
 export function lerArmazenado(storage) {
-  const vazio = { respostas: {}, faltas: {}, guarda: true };
+  const vazio = { respostas: {}, faltas: {}, digitados: {}, guarda: true };
   if (!storage) return { ...vazio, guarda: false };
   let bruto;
   try {
@@ -188,16 +202,18 @@ export function lerArmazenado(storage) {
   try {
     const dado = JSON.parse(bruto);
     if (!ehObjeto(dado)) return vazio;
-    return { respostas: ehObjeto(dado.respostas) ? dado.respostas : {}, faltas: ehObjeto(dado.faltas) ? dado.faltas : {}, guarda: true };
+    return {
+      respostas: soBem(dado.respostas, respostaBemFormada), faltas: soBem(dado.faltas, ehTexto), digitados: soBem(dado.digitados, digitadoBemFormado), guarda: true,
+    };
   } catch {
     return vazio; // texto estragado: recomeça do zero
   }
 }
 
-export function guardarArmazenado(storage, { respostas, faltas: textos }) {
+export function guardarArmazenado(storage, { respostas, faltas: textos, digitados = {} }) {
   if (!storage) return false;
   try {
-    storage.setItem(CHAVE, JSON.stringify({ respostas, faltas: textos }));
+    storage.setItem(CHAVE, JSON.stringify({ respostas, faltas: textos, digitados }));
     return true;
   } catch {
     return false;
@@ -233,32 +249,51 @@ async function copiarTexto(texto) {
 
 const AVISO_WIS = 'Use o manual do carro ou o BeVo. Não copie do WIS.';
 
+/** Depois que a página anda sozinha para o próximo item, nenhum Certo ou Errado responde por este tempo: o toque duplo não marca o que ele não leu. */
+export const PAUSA_DEPOIS_DE_ANDAR_MS = 700;
+
 function iniciar() {
   const raiz = document.getElementById('conferir');
   const storage = abrirArmazenamento();
   const guardado = lerArmazenado(storage);
-  let { respostas, faltas: textos } = guardado;
+  let { respostas, faltas: textos, digitados } = guardado;
   let guarda = guardado.guarda;
   const lista = itens();
   const listaFaltas = faltas();
 
+  const barra = document.getElementById('barra');
   const contador = document.getElementById('contador');
   const avisoArmazenamento = document.getElementById('aviso-armazenamento');
   const atualizarAviso = () => { avisoArmazenamento.hidden = guarda; };
-  const persistir = () => { guarda = guardarArmazenado(storage, { respostas, faltas: textos }); atualizarAviso(); };
+  const persistir = () => { guarda = guardarArmazenado(storage, { respostas, faltas: textos, digitados }); atualizarAviso(); };
+
+  const numeros = h('span', { 'data-teste': 'contador-numeros' });
+  const palavra = h('span', { class: 'palavra', texto: 'conferidos' });
+  contador.append(numeros, ' ', palavra);
   const atualizarContador = () => {
     const { feitos, total } = contar(lista, respostas);
-    contador.textContent = `${feitos} de ${total} conferidos`;
+    numeros.textContent = `${feitos} de ${total}`;
   };
+
+  // a barra fixa cobre o alto da tela: o que a página rola para o alto precisa parar abaixo dela
+  const medirBarra = () => document.documentElement.style.setProperty('--barra', `${barra.offsetHeight}px`);
+  medirBarra();
+  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(medirBarra).observe(barra);
 
   /** @type {Map<object, {cartao: HTMLElement, atualizar: () => void}>} */
   const cartoes = new Map();
+  let pausadoAte = 0;
 
   function proximoSemResposta(depoisDe) {
     const i = lista.indexOf(depoisDe);
     const seguintes = [...lista.slice(i + 1), ...lista.slice(0, i)];
     return seguintes.find((x) => situacaoDoItem(x, respostas).estado === null);
   }
+
+  const textoDigitado = (item) => {
+    const d = digitados[item.id];
+    return d && d.assinatura === item.assinaturas[item.id] ? d.texto : '';
+  };
 
   function criarCartao(item) {
     const botaoCerto = h('button', { type: 'button', class: 'botao certo', 'aria-pressed': 'false', 'data-teste': 'certo', texto: 'Certo' });
@@ -273,7 +308,8 @@ function iniciar() {
     const mudou = h('p', { class: 'mudou', hidden: true, texto: 'Este número mudou desde a última vez. Confira de novo.' });
     const selo = h('span', { class: 'selo', texto: item.situacao === 'confirmado' ? 'Confirmado' : 'A conferir' });
     const cartao = h('article', { class: 'item', 'data-teste': 'item', 'data-ids': item.ids.join(' ') },
-      h('p', { class: 'carro' }, item.titulo),
+      h('p', { class: 'carro', texto: item.titulo }),
+      item.linhas ? h('ul', { class: 'series', 'data-teste': 'series' }, item.linhas.map((l) => h('li', { texto: l }))) : null,
       h('p', { class: 'rotulo' }, item.rotulo, ' ', selo),
       h('p', { class: 'valor', 'data-teste': 'valor', texto: item.valor }),
       item.detalhe ? h('p', { class: 'detalhe', texto: item.detalhe }) : null,
@@ -289,25 +325,32 @@ function iniciar() {
       caixa.hidden = s.estado !== 'errado';
       mudou.hidden = !s.mudou || s.estado !== null;
       cartao.dataset.estado = s.estado ?? 'nada';
-      if (document.activeElement !== campo) campo.value = s.texto;
+      if (document.activeElement !== campo) campo.value = textoDigitado(item);
     };
 
     const tocar = (estado) => {
+      if (performance.now() < pausadoAte) return;
       const atual = situacaoDoItem(item, respostas).estado;
-      respostas = atual === estado ? desfazer(respostas, item) : responder(respostas, item, estado);
+      if (atual === estado) respostas = desfazer(respostas, item);
+      else respostas = responder(respostas, item, estado, estado === 'errado' ? textoDigitado(item) : '');
       persistir();
-      atualizar();
-      atualizarContador();
+      atualizarTudo();
+      if (estado === 'errado' && atual !== 'errado') {
+        // o teclado vai para a resposta: no PC, o espaço digitado ali não pode ser lido como um toque no botão
+        campo.focus();
+      }
       if (estado === 'certo' && atual !== 'certo') {
         // a mão está suja: o próximo número sobe sozinho para a tela
         const proximo = proximoSemResposta(item);
         const destino = proximo ? cartoes.get(proximo).cartao : document.getElementById('sem-numero');
+        pausadoAte = performance.now() + PAUSA_DEPOIS_DE_ANDAR_MS;
         destino.scrollIntoView({ block: 'start' });
       }
     };
     botaoCerto.addEventListener('click', () => tocar('certo'));
     botaoErrado.addEventListener('click', () => tocar('errado'));
     campo.addEventListener('input', () => {
+      digitados = { ...digitados, [item.id]: { texto: campo.value, assinatura: item.assinaturas[item.id] } };
       respostas = responder(respostas, item, 'errado', campo.value);
       persistir();
     });
@@ -325,10 +368,12 @@ function iniciar() {
     g.itens.push(item);
   }
   for (const g of grupos) {
-    raiz.append(h('section', { class: 'grupo' }, h('h2', { texto: g.nome }), g.itens.map(criarCartao)));
+    g.secao = h('section', { class: 'grupo', 'data-teste': 'grupo' }, h('h2', { texto: g.nome }), g.itens.map(criarCartao));
+    raiz.append(g.secao);
   }
 
   // o que ainda não tem número
+  const entradasFalta = new Map();
   if (listaFaltas.length > 0) {
     const secao = h('section', { class: 'grupo', id: 'sem-numero', 'data-teste': 'sem-numero' },
       h('h2', { texto: 'Ainda sem número' }),
@@ -342,34 +387,78 @@ function iniciar() {
           entrada.id = `falta-${chave.replace(/\W+/g, '-')}`;
           entrada.value = textos[chave] ?? '';
           entrada.addEventListener('input', () => { textos = { ...textos, [chave]: entrada.value }; persistir(); });
+          entradasFalta.set(chave, entrada);
           return h('div', { class: 'campo-falta' }, h('label', { for: entrada.id, texto: rotuloDoCampo(campo) }), entrada);
         }))));
     raiz.append(secao);
   } else {
     raiz.append(h('div', { id: 'sem-numero' }));
   }
+  raiz.append(h('section', { class: 'fim' }, h('p', { class: 'versao', texto: `Kolbi ${VERSAO}` })));
 
-  // copiar
-  const mensagem = h('p', { class: 'mensagem', role: 'status', 'data-teste': 'mensagem' });
-  const caixaTexto = h('textarea', { class: 'resultado', readonly: true, rows: '8', hidden: true, 'data-teste': 'resultado', 'aria-label': 'Resultado para copiar' });
-  const botaoCopiar = h('button', { type: 'button', class: 'botao copiar', 'data-teste': 'copiar', texto: 'Copiar resultado' });
-  botaoCopiar.addEventListener('click', async () => {
+  // o índice: um botão por série, com quantos já foram conferidos
+  const indice = document.getElementById('indice');
+  const botoesIndice = grupos.map((g) => {
+    const feitos = h('span', { class: 'serie-feitos' });
+    const botao = h('button', { type: 'button', class: 'serie', 'data-teste': 'serie' }, h('span', { class: 'serie-nome', texto: g.nome }), feitos);
+    botao.addEventListener('click', () => g.secao.scrollIntoView({ block: 'start' }));
+    indice.append(botao);
+    return { g, botao, feitos };
+  });
+  if (listaFaltas.length > 0) {
+    const botao = h('button', { type: 'button', class: 'serie', 'data-teste': 'serie' }, h('span', { class: 'serie-nome', texto: 'Ainda sem número' }));
+    botao.addEventListener('click', () => document.getElementById('sem-numero').scrollIntoView({ block: 'start' }));
+    indice.append(botao);
+  }
+  const atualizarIndice = () => {
+    for (const { g, botao, feitos } of botoesIndice) {
+      const { feitos: n, total } = contar(g.itens, respostas);
+      feitos.textContent = `${n} de ${total}`;
+      botao.dataset.completo = String(n === total);
+    }
+  };
+
+  const atualizarTudo = () => {
+    for (const { atualizar } of cartoes.values()) atualizar();
+    atualizarIndice();
+    atualizarContador();
+  };
+
+  document.getElementById('ir-series').addEventListener('click', () => document.getElementById('indice-bloco').scrollIntoView({ block: 'start' }));
+
+  // copiar: a mensagem e a caixa moram na barra, para aparecer de qualquer ponto da página
+  const mensagem = document.getElementById('mensagem');
+  const caixaCopia = document.getElementById('caixa-copia');
+  const caixaTexto = document.getElementById('resultado');
+  let apagaMensagem = null;
+  const dizer = (texto) => { mensagem.textContent = texto; clearTimeout(apagaMensagem); };
+  document.getElementById('fechar').addEventListener('click', () => { caixaCopia.hidden = true; dizer(''); });
+  document.getElementById('copiar').addEventListener('click', async () => {
     const texto = resumo(lista, respostas, preenchidas(listaFaltas, textos));
     if (await copiarTexto(texto)) {
-      caixaTexto.hidden = true;
-      mensagem.textContent = 'Copiado. Agora é só colar e mandar.';
+      caixaCopia.hidden = true;
+      dizer('Copiado. Cole na conversa do projeto.');
+      apagaMensagem = setTimeout(() => { mensagem.textContent = ''; }, 8000);
       return;
     }
     caixaTexto.value = texto;
-    caixaTexto.hidden = false;
+    caixaCopia.hidden = false;
     caixaTexto.focus();
     caixaTexto.select();
-    mensagem.textContent = 'Não deu para copiar sozinho. O texto está selecionado: copie daqui.';
+    dizer('Não deu para copiar sozinho. O texto está selecionado: copie daqui.');
   });
-  raiz.append(h('section', { class: 'grupo fim' }, botaoCopiar, mensagem, caixaTexto, h('p', { class: 'versao', texto: `Kolbi ${VERSAO}` })));
+
+  // outra aba mudou as respostas: esta página lê de novo
+  window.addEventListener('storage', (e) => {
+    if (e.key !== null && e.key !== CHAVE) return;
+    const novo = lerArmazenado(storage);
+    ({ respostas, faltas: textos, digitados } = novo);
+    for (const [chave, entrada] of entradasFalta) if (document.activeElement !== entrada) entrada.value = textos[chave] ?? '';
+    atualizarTudo();
+  });
 
   atualizarAviso();
-  atualizarContador();
+  atualizarTudo();
 }
 
 if (typeof document !== 'undefined' && document.getElementById('conferir')) iniciar();

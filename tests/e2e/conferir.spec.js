@@ -2,7 +2,7 @@ import { test, expect } from '@playwright/test';
 import { coletarErros } from './ajuda.js';
 import { VERSAO } from '../../src/versao.js';
 import * as BASE from '../../src/base/carros.js';
-import { itens, faltas, CHAVE } from '../../conferir/conferir.js';
+import { itens, faltas, responder, CHAVE, PAUSA_DEPOIS_DE_ANDAR_MS } from '../../conferir/conferir.js';
 
 const lista = itens(BASE);
 const total = lista.length;
@@ -36,7 +36,7 @@ test('responder, recarregar e continuar respondido; o contador acompanha', async
   await page.reload();
   await expect(page.getByTestId('contador')).toHaveText(`1 de ${total} conferidos`);
   await expect(doItem(page, unico).getByTestId('certo')).toHaveAttribute('aria-pressed', 'true');
-  expect((await guardado(page)).respostas[unico.id]).toMatchObject({ estado: 'certo', valor: unico.valor, detalhe: unico.detalhe });
+  expect((await guardado(page)).respostas[unico.id]).toEqual({ estado: 'certo', texto: '', assinatura: unico.assinaturas[unico.id] });
   // tocar de novo desfaz
   await doItem(page, unico).getByTestId('certo').click();
   await expect(page.getByTestId('contador')).toHaveText(`0 de ${total} conferidos`);
@@ -65,9 +65,9 @@ test('Errado abre o campo "Qual é o certo?", com o aviso do WIS, e o texto vai 
   const copiado = await page.evaluate(() => navigator.clipboard.readText());
   const linhas = copiado.split(/\r?\n/);
   expect(linhas[0]).toBe(`Kolbi ${VERSAO}, conferência`);
-  expect(linhas).toContain(`${unico.id}: errado → 6,5 L`);
+  expect(linhas).toContain(`${unico.id} (${unico.valor}): errado → 6,5 L`);
   expect(linhas.at(-1)).toBe(`Total: 1 de ${total} conferidos, 1 errados, 0 faltas preenchidas.`);
-  await expect(page.getByTestId('mensagem')).toContainText('Copiado');
+  await expect(page.getByTestId('mensagem')).toHaveText('Copiado. Cole na conversa do projeto.');
 });
 
 test('Certo no item do meio leva o próximo sem resposta para a tela', async ({ page }) => {
@@ -83,7 +83,7 @@ test('sem permissão para copiar, o texto aparece numa caixa selecionada', async
   await page.getByTestId('copiar').click();
   const caixa = page.getByTestId('resultado');
   await expect(caixa).toBeVisible();
-  await expect(caixa).toHaveValue(new RegExp(`^Kolbi ${VERSAO.replaceAll('.', '\\.')}, conferência\\n${unico.id}: certo`));
+  await expect(caixa).toHaveValue(new RegExp(`^Kolbi ${VERSAO.replaceAll('.', '\\.')}, conferência\\n${unico.id} \\(${unico.valor.replace(/[().]/g, '\\$&')}\\): certo`));
   const selecionado = await caixa.evaluate((el) => el.value.slice(el.selectionStart, el.selectionEnd));
   expect(selecionado).toBe(await caixa.inputValue());
   await expect(page.getByTestId('mensagem')).toContainText('Não deu para copiar');
@@ -119,9 +119,9 @@ test('Ainda sem número: aviso uma vez, um campo por dado que falta, fora do con
   expect(linhas.at(-1)).toBe(`Total: 0 de ${total} conferidos, 0 errados, 1 faltas preenchidas.`);
 });
 
-test('se a base mudou o número, a resposta antiga não vale', async ({ page }) => {
+test('se a linha da base mudou, a resposta antiga não vale', async ({ page }) => {
   await page.addInitScript(([chave, id]) => {
-    if (!localStorage.getItem(chave)) localStorage.setItem(chave, JSON.stringify({ respostas: { [id]: { estado: 'certo', texto: '', valor: 'outro valor', detalhe: 'outro detalhe' } }, faltas: {} }));
+    if (!localStorage.getItem(chave)) localStorage.setItem(chave, JSON.stringify({ respostas: { [id]: { estado: 'certo', texto: '', assinatura: 'a linha era outra' } }, faltas: {} }));
   }, [CHAVE, unico.id]);
   await page.goto('/conferir/');
   await expect(page.getByTestId('contador')).toHaveText(`0 de ${total} conferidos`);
@@ -148,7 +148,7 @@ for (const largura of [320, 390, 1280]) {
     await doItem(page, unico).getByTestId('errado').click();
     const medidas = await page.evaluate(() => ({
       pagina: document.documentElement.scrollWidth - document.documentElement.clientWidth,
-      baixos: [...document.querySelectorAll('button')].filter((b) => b.getBoundingClientRect().height < 44).length,
+      baixos: [...document.querySelectorAll('button')].filter((b) => b.offsetParent !== null && b.getBoundingClientRect().height < 44).length,
       fora: [...document.querySelectorAll('main *')].filter((e) => e.getBoundingClientRect().right > document.documentElement.clientWidth + 1).length,
     }));
     expect(medidas).toEqual({ pagina: 0, baixos: 0, fora: 0 });
@@ -167,4 +167,227 @@ test('com o service worker do Kolbi ativo, conferir/ abre a página e não o Kol
   await expect(page.getByTestId('contador')).toHaveText(`0 de ${total} conferidos`);
   await expect(page.locator('body')).not.toHaveAttribute('data-expressao', /.*/);
   expect(erros).toEqual([]);
+});
+
+// ---------------------------------------------------------------- 0.2.1: correções depois da revisão
+
+const grupos = [...new Set(lista.map((i) => i.grupo))];
+const barraBaixo = (page) => page.evaluate(() => document.getElementById('barra').getBoundingClientRect().bottom);
+const semear = (page, respostas, extra = {}) => page.addInitScript(([chave, dado]) => {
+  if (!localStorage.getItem(chave)) localStorage.setItem(chave, JSON.stringify(dado));
+}, [CHAVE, { respostas, faltas: {}, ...extra }]);
+
+test('índice: título, um botão por série na ordem da página, com quantos já foram conferidos', async ({ page }) => {
+  await page.goto('/conferir/');
+  await expect(page.getByRole('heading', { name: 'Escolha a série' })).toBeVisible();
+  const botoes = page.getByTestId('serie');
+  await expect(botoes).toHaveCount(grupos.length + 1);
+  for (const [i, g] of grupos.entries()) {
+    const quantos = lista.filter((x) => x.grupo === g).length;
+    await expect(botoes.nth(i)).toContainText(g);
+    await expect(botoes.nth(i)).toContainText(`0 de ${quantos}`);
+  }
+  await expect(botoes.last()).toHaveText('Ainda sem número');
+  const titulos = await page.locator('main h2').allTextContents();
+  expect(titulos).toEqual(['Escolha a série', ...grupos, 'Ainda sem número']);
+});
+
+test('índice: tocar leva ao começo do grupo, com o título abaixo da barra, e os números mudam na hora', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto('/conferir/');
+  for (const alvo of [grupos[5], grupos.at(-1), 'Ainda sem número']) {
+    await page.getByTestId('serie').filter({ hasText: alvo }).first().click();
+    const titulo = page.locator('main h2', { hasText: alvo }).first();
+    await expect(titulo).toBeInViewport();
+    expect((await titulo.boundingBox()).y).toBeGreaterThanOrEqual(await barraBaixo(page) - 1);
+    await page.getByTestId('ir-series').click();
+    await expect(page.getByRole('heading', { name: 'Escolha a série' })).toBeInViewport();
+  }
+  const g = grupos[0];
+  const primeiro = lista.find((i) => i.grupo === g);
+  await doItem(page, primeiro).getByTestId('certo').click();
+  await expect(page.getByTestId('serie').first()).toContainText(`1 de ${lista.filter((x) => x.grupo === g).length}`);
+  await expect(page.getByTestId('contador')).toHaveText(`1 de ${total} conferidos`);
+});
+
+test('índice: grupo todo conferido ganha a borda verde', async ({ page }) => {
+  const g = grupos[2];
+  let r = {};
+  for (const i of lista.filter((x) => x.grupo === g)) r = responder(r, i, 'certo');
+  await semear(page, r);
+  await page.goto('/conferir/');
+  const verde = (n) => page.getByTestId('serie').nth(n).evaluate((b) => getComputedStyle(b).borderTopColor);
+  expect(await verde(2)).toBe('rgb(102, 255, 0)');
+  expect(await verde(1)).not.toBe('rgb(102, 255, 0)');
+  await doItem(page, lista.find((i) => i.grupo === g)).getByTestId('certo').click();
+  await expect.poll(() => verde(2)).not.toBe('rgb(102, 255, 0)');
+});
+
+for (const largura of [320, 390]) {
+  test(`${largura} px: a barra de cima fica numa linha, com Séries e Copiar de 44 px ou mais`, async ({ page }) => {
+    await page.setViewportSize({ width: largura, height: 700 });
+    await page.goto('/conferir/');
+    await doItem(page, unico).getByTestId('certo').click();
+    await page.getByTestId('serie').last().click();
+    const caixas = await Promise.all(['contador', 'ir-series', 'copiar'].map((t) => page.getByTestId(t).boundingBox()));
+    const [c, series, copiar] = caixas;
+    expect(series.height).toBeGreaterThanOrEqual(44);
+    expect(copiar.height).toBeGreaterThanOrEqual(44);
+    expect(Math.abs(series.y - copiar.y)).toBeLessThan(2);
+    expect(c.y + c.height).toBeLessThanOrEqual(copiar.y + copiar.height + 1);
+    expect(c.x + c.width).toBeLessThanOrEqual(series.x + 1);
+    expect(copiar.x + copiar.width).toBeLessThanOrEqual(largura);
+    expect(await barraBaixo(page)).toBeLessThan(80);
+    await expect(page.getByTestId('contador')).toHaveText(`1 de ${total} conferidos`);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBe(0);
+  });
+}
+
+test('Copiar: a mensagem aparece logo abaixo da barra, de qualquer ponto da página', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.goto('/conferir/');
+  await page.getByTestId('serie').last().click();
+  await page.getByTestId('copiar').click();
+  const msg = page.getByTestId('mensagem');
+  await expect(msg).toHaveText('Copiado. Cole na conversa do projeto.');
+  await expect(msg).toBeInViewport();
+  expect((await msg.boundingBox()).y).toBeLessThan(await barraBaixo(page));
+  await expect(page.getByText('Copiar resultado')).toHaveCount(0);
+});
+
+test('Copiar sem permissão: a caixa com o texto fica na barra e o Fechar a esconde', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 700 });
+  await page.goto('/conferir/');
+  await page.getByTestId('serie').last().click();
+  await page.getByTestId('copiar').click();
+  const caixa = page.getByTestId('resultado');
+  await expect(caixa).toBeVisible();
+  await expect(caixa).toBeInViewport();
+  const b = await caixa.boundingBox();
+  expect(b.y + b.height).toBeLessThanOrEqual(await barraBaixo(page) + 1);
+  const fechar = page.getByTestId('fechar');
+  expect((await fechar.boundingBox()).height).toBeGreaterThanOrEqual(44);
+  await fechar.click();
+  await expect(caixa).toBeHidden();
+  await expect(page.getByTestId('mensagem')).toHaveText('');
+});
+
+test('a explicação diz Copiar e não "Copiar resultado"', async ({ page }) => {
+  await page.goto('/conferir/');
+  await expect(page.getByText('Compare cada número com o manual do carro e toque em Certo ou Errado. Pode parar e continuar outro dia. Quando quiser, toque em Copiar e cole o texto na conversa do projeto.')).toBeVisible();
+});
+
+test('toque duplo: depois do Certo a página anda e o segundo toque, no mesmo ponto, não marca o próximo', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto('/conferir/');
+  const alvos = [3, 10, 20, 40, 60].map((k) => lista[k]);
+  for (const [n, item] of alvos.entries()) {
+    const proximo = lista[lista.indexOf(item) + 1];
+    // põe o Certo deste item no ponto da tela onde o Certo do próximo vai parar depois que a página andar
+    const [x, y] = await page.evaluate(([ids, idsProximo]) => {
+      const q = (v) => document.querySelector(`[data-ids="${v.join(' ')}"]`);
+      const barra = document.getElementById('barra').getBoundingClientRect().bottom;
+      const prox = q(idsProximo);
+      const certoProx = prox.querySelector('[data-teste="certo"]').getBoundingClientRect();
+      const alvoY = barra + 8 + (certoProx.top - prox.getBoundingClientRect().top) + certoProx.height / 2;
+      const certo = q(ids).querySelector('[data-teste="certo"]');
+      const r = certo.getBoundingClientRect();
+      window.scrollBy(0, r.top + r.height / 2 - alvoY);
+      const a = certo.getBoundingClientRect();
+      return [a.left + a.width / 2, a.top + a.height / 2];
+    }, [item.ids, proximo.ids]);
+    await page.mouse.click(x, y);
+    await page.mouse.click(x, y);
+    await expect(page.getByTestId('contador')).toHaveText(`${n + 1} de ${total} conferidos`);
+    await expect(doItem(page, item).getByTestId('certo')).toHaveAttribute('aria-pressed', 'true');
+    await expect(doItem(page, proximo).getByTestId('certo')).toHaveAttribute('aria-pressed', 'false');
+    await page.waitForTimeout(PAUSA_DEPOIS_DE_ANDAR_MS + 150);
+  }
+});
+
+test('depois da pausa, o Certo e o Errado voltam a responder', async ({ page }) => {
+  await page.goto('/conferir/');
+  await doItem(page, lista[0]).getByTestId('certo').click();
+  await page.waitForTimeout(PAUSA_DEPOIS_DE_ANDAR_MS + 150);
+  await doItem(page, lista[1]).getByTestId('errado').click();
+  await expect(page.getByTestId('contador')).toHaveText(`2 de ${total} conferidos`);
+});
+
+test('Errado leva o cursor para o campo: quem digita logo depois do toque não perde a resposta', async ({ page }) => {
+  await page.goto('/conferir/');
+  const item = doItem(page, unico);
+  await item.getByTestId('errado').click();
+  await page.keyboard.type('M 999');
+  await expect(item.getByLabel('Qual é o certo?')).toHaveValue('M 999');
+  await expect(item.getByTestId('errado')).toHaveAttribute('aria-pressed', 'true');
+  expect((await guardado(page)).respostas[unico.id].texto).toBe('M 999');
+});
+
+test('o que ele digitou volta ao marcar Errado de novo, mesmo depois de passar por Certo; no texto só com o estado errado', async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.goto('/conferir/');
+  const item = doItem(page, unico);
+  await item.getByTestId('errado').click();
+  await page.keyboard.type('6,5 L');
+  await item.getByTestId('errado').click(); // desfaz
+  await expect(item.getByTestId('errado')).toHaveAttribute('aria-pressed', 'false');
+  await item.getByTestId('certo').click();
+  await page.waitForTimeout(PAUSA_DEPOIS_DE_ANDAR_MS + 150);
+  await page.getByTestId('copiar').click();
+  let linhas = (await page.evaluate(() => navigator.clipboard.readText())).split(/\r?\n/);
+  expect(linhas).toContain(`${unico.id} (${unico.valor}): certo`);
+  expect(linhas.join('\n')).not.toContain('6,5 L');
+  await item.getByTestId('errado').click();
+  await expect(item.getByLabel('Qual é o certo?')).toHaveValue('6,5 L');
+  await page.reload();
+  await expect(doItem(page, unico).getByLabel('Qual é o certo?')).toHaveValue('6,5 L');
+  await page.getByTestId('copiar').click();
+  linhas = (await page.evaluate(() => navigator.clipboard.readText())).split(/\r?\n/);
+  expect(linhas).toContain(`${unico.id} (${unico.valor}): errado → 6,5 L`);
+});
+
+test('guardado estragado: resposta null não derruba a página e o item volta sem resposta', async ({ page }) => {
+  const erros = coletarErros(page);
+  const outro = lista.find((i) => i !== unico && i.ids.length === 1);
+  const bom = responder({}, outro, 'certo');
+  await semear(page, { [unico.id]: null, ...bom, x1: 7, x2: { estado: 'xpto', texto: '', assinatura: 'a' }, x3: { estado: 'certo', texto: 5, assinatura: 'a' } },
+    { digitados: { [unico.id]: null } });
+  await page.goto('/conferir/');
+  await expect(page.getByTestId('item')).toHaveCount(total);
+  await expect(page.getByTestId('contador')).toHaveText(`1 de ${total} conferidos`);
+  await expect(doItem(page, unico).getByTestId('certo')).toHaveAttribute('aria-pressed', 'false');
+  await doItem(page, unico).getByTestId('errado').click();
+  await expect(page.getByTestId('contador')).toHaveText(`2 de ${total} conferidos`);
+  expect(erros).toEqual([]);
+});
+
+test('duas abas: o que uma marca, a outra mostra no cartão, no índice e no contador', async ({ page, context }) => {
+  await page.goto('/conferir/');
+  const outra = await context.newPage();
+  await outra.goto('/conferir/');
+  const g = unico.grupo;
+  const quantos = lista.filter((x) => x.grupo === g).length;
+  await doItem(page, unico).getByTestId('errado').click();
+  await page.keyboard.type('6,5 L');
+  const indiceDele = outra.getByTestId('serie').nth(grupos.indexOf(g));
+  await expect(outra.getByTestId('contador')).toHaveText(`1 de ${total} conferidos`);
+  await expect(indiceDele).toContainText(`1 de ${quantos}`);
+  await expect(doItem(outra, unico).getByTestId('errado')).toHaveAttribute('aria-pressed', 'true');
+  await expect(doItem(outra, unico).getByLabel('Qual é o certo?')).toHaveValue('6,5 L');
+  // e de volta: desfazer na outra aba
+  await doItem(outra, unico).getByTestId('errado').click();
+  await expect(page.getByTestId('contador')).toHaveText(`0 de ${total} conferidos`);
+  await expect(doItem(page, unico).getByTestId('errado')).toHaveAttribute('aria-pressed', 'false');
+});
+
+test('item de várias séries: uma linha por série, com o modelo quando há e os anos', async ({ page }) => {
+  await page.goto('/conferir/');
+  const r130 = lista.find((i) => i.rotulo === 'Parafuso da roda' && i.valor === '130 Nm' && i.ids.length > 1);
+  const linhas = await doItem(page, r130).getByTestId('series').locator('li').allTextContents();
+  expect(linhas).toEqual([
+    'Classe C · W205 · 2019 a 2021', 'GLA · H247 · todos os anos', 'GLB · X247 · todos os anos',
+    'Classe A · W177 · todos os anos', 'Classe A · V177 · todos os anos', 'CLA · C118 · todos os anos',
+  ]);
+  const r150 = lista.find((i) => i.rotulo === 'Parafuso da roda' && i.valor === '150 Nm' && i.ids.length > 1);
+  await expect(doItem(page, r150).getByTestId('series').getByText('GLC · X253 · GLC 220 d · todos os anos')).toHaveCount(1);
 });
