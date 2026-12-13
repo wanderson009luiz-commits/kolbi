@@ -28,7 +28,7 @@ const DEFEITO = lista(
   desgaste desgastado gastando gasta consumo consome consumindo autonomia temperatura quente esquentando
   superaquecendo superaquecimento nivel vareta medidor sujo suja`,
 );
-const INTERVALO = lista('quando tempo km quilometro quilometros quilometragem intervalo periodo meses dias horas revisao manutencao vence vencimento validade custa custo preco reais caro barato orcamento');
+const INTERVALO = lista('cada quando tempo km quilometro quilometros quilometragem intervalo periodo meses dias horas revisao manutencao vence vencimento validade custa custo preco reais caro barato orcamento');
 // Outra peça ou outro fluido: o campo não vale.
 const OUTRA_PECA = lista(
   `filtro bomba disco discos pastilha pastilhas lona lonas rolamento aro vela velas bateria cambio caixa transmissao

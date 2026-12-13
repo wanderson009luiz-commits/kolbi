@@ -43,6 +43,15 @@ const NUMEROS_AMG = new Set(['35', '43', '45', '53', '55', '63', '65']);
 const SO_O_NOME = new Set(['classe', 'mercedes', 'amg', 'o', 'os', 'a', 'as', 'um', 'uma', 'e']);
 const ANO_DE_DOIS_DIGITOS = /^(1\d|2\d|3[0-4])$/;
 
+/** Número seguido de uma destas palavras é medida ("35 libras", "200 km"), nunca modelo. */
+const UNIDADES_DE_MEDIDA = new Set(
+  `libra libras psi bar litro litros ml km quilometro quilometros grau graus nm newton newtons kgf quilo quilos mil reais minuto minutos
+  hora horas dia dias volt volts cv cavalos mm milimetros polegadas`.split(/\s+/),
+);
+const TEM_UNIDADE = (p, i) => UNIDADES_DE_MEDIDA.has(p[i + 1]) || (p[i + 1] === 'por' && ['hora', 'minuto'].includes(p[i + 2]));
+/** Antes destas palavras, "a 200" ou "e 350" só pode ser nome de carro. */
+const ANTES_DO_MODELO = new Set(['do', 'da', 'no', 'na', 'um', 'uma', 'num', 'numa', 'pro', 'pra', 'classe', 'mercedes']);
+
 const VANS = new Set('sprinter vito citan metris actros atego accelo axor arocs'.split(' '));
 const OUTROS = new Set(
   `bmw audi volkswagen vw fiat ford chevrolet toyota honda hyundai renault nissan peugeot citroen jeep porsche volvo ferrari tesla byd
@@ -163,10 +172,15 @@ export function lerCarro(entrada, conhecidos, series = []) {
   for (let i = 1; i < p.length; i++) {
     const amg = NUMEROS_AMG.has(p[i]);
     if (!ehNumero3(p[i]) && !amg) continue;
+    if (TEM_UNIDADE(p, i)) continue;
     const s = siglaAntes(p, i);
     if (!s) continue;
     if (s.incerto) { incerto = true; ambiguo = true; continue; }
     const numero = p[i];
+    // nome comum no meio da frase: "calibra a 35", "roda a 120" são medida; só vira carro com sinal de que é carro
+    if (s.comum && p[s.inicio - 1] !== 'classe' && ![...p.slice(0, s.inicio), ...p.slice(i + 1)].every((t) => SO_O_NOME.has(t))) {
+      if (amg ? !(p.includes('amg') || temAno) : !(base.some((b) => b.numero === numero) || ANTES_DO_MODELO.has(p[s.inicio - 1]))) continue;
+    }
     const sufixos = amg ? [] : base.filter((b) => b.sigla === s.sigla && b.numero === numero);
     let candidato;
     let fimDoModelo = i;

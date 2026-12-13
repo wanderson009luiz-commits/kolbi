@@ -873,3 +873,66 @@ describe('rodada 1: frases de oficina com a base real', () => {
     });
   });
 });
+
+describe('rodada 2: medida dita em voz alta e troca de carro', () => {
+  const comAtivo = () => { const c = criarConversa({ anoAtual: 2026 }); c.entender(['C 200 2022']); return c; };
+  const DE_QUAL = 'De qual carro? Fala o modelo e o ano.';
+  const MANTEM = [
+    'calibra a 35 libras', 'pneu a 35 libras', 'pneu calibrado a 35', 'pneu a 32 psi', 'roda a 120', 'a 150 Nm', 'roda a 150 newtons',
+    'óleo a 300 graus', 'e 300 ml de óleo', 'quanto de óleo a 200 km', 'se 200 km rodados', 'a 100 por hora', 'tanque e 55 litros', 'e 35 libras',
+  ];
+
+  it.each(MANTEM)('"%s" mantém o ativo e nunca pergunta o carro', (frase) => {
+    const c = comAtivo();
+    const r = c.entender([frase]);
+    expect(r.fala).not.toBe(DE_QUAL);
+    expect(c.carro()).toMatchObject({ ano: 2022 });
+    expect(c.carro().versao.id).toBe('c200-w206');
+  });
+
+  it.each([['calibra a 35 libras', 'Pressão dos pneus'], ['pneu a 32 psi', 'Pressão dos pneus'], ['tanque e 55 litros', 'Tanque de combustível']])(
+    '"%s" responde a pergunta', (frase, rotulo) => {
+      expect(comAtivo().entender([frase]).cartao.rotulo).toBe(rotulo);
+    });
+
+  it.each(['quanto de óleo do se 200', 'óleo do E 350', 'quanto de óleo na E 300'])('"%s" apaga o ativo e pergunta o carro', (frase) => {
+    const c = comAtivo();
+    expect(c.entender([frase]).fala).toBe(DE_QUAL);
+    expect(c.carro()).toBeNull();
+  });
+
+  it.each([['E 300', 'E 300'], ['A 35', 'A 35'], ['A 35 2021', 'A 35'], ['AMG A 35', 'A 35'], ['classe E 53', 'E 53']])(
+    '"%s" é fora da base', (frase, nome) => {
+      const c = comAtivo();
+      expect(c.entender([frase]).fala).toBe(`${nome} ainda não está na minha base. Confere no WIS.`);
+      expect(c.carro()).toBeNull();
+    });
+
+  it('C 200 2022 por favor', () => {
+    const c = comAtivo();
+    expect(c.entender(['C 200 2022 por favor']).cartao.titulo).toBe('C 200 · 2022 · W206');
+  });
+
+  it.each(['são 2022', 'ah 2020', 'acho que é 2020', 'o carro é 2020', 'é esse carro 2020', 'tipo 2020 aqui'])('ligação nova: "%s" troca o ano', (frase) => {
+    const c = comAtivo();
+    c.entender([frase]);
+    expect(c.carro().ano).toBe(Number(frase.match(/\d{4}/)[0]));
+  });
+
+  it.each(['outro carro', 'próximo carro', 'novo carro', 'trocar de carro', 'mudar de carro'])('"%s" apaga tudo e pergunta o carro', (frase) => {
+    const c = criarConversa({ anoAtual: 2026 });
+    c.entender(['quanto de óleo']);
+    c.entender(['C 200']);
+    const r = c.entender([frase]);
+    expect(r).toMatchObject({ fala: DE_QUAL, perguntar: true, entendeu: true, cartao: null });
+    expect(c.entender(['2022']).fala).toBe('Qual modelo de 2022?');
+    const d = comAtivo();
+    d.entender([frase]);
+    expect(d.carro()).toBeNull();
+    expect(d.entender(['quanto de óleo']).fala).toBe(DE_QUAL);
+  });
+
+  it.each(['troca o óleo a cada quanto', 'de quanto em quanto tempo troca o óleo'])('intervalo "%s" é sem-dado', (frase) => {
+    expect(comAtivo().entender([frase]).fala).toBe('Isso eu não tenho confirmado. Confere no WIS.');
+  });
+});

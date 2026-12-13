@@ -22,9 +22,10 @@ const IMEDIATAS = new Set(['torque-motor', 'protocolo', 'sem-dado']);
 
 const lista = (texto) => new Set(texto.split(/\s+/));
 /** Palavras que não dizem nada de carro e podem cercar um ano: "e 2020", "não, é 2020", "quis dizer 2020". */
-const LIGACAO = lista('e o a os as um uma do da de no na em pra para ano modelo agora se for foi nao quis dizer errei desculpa troca trocar muda mudar corrige entao na verdade sim eh');
+const LIGACAO = lista('e o a os as um uma do da de no na em pra para ano modelo agora se for foi nao quis dizer errei desculpa troca trocar muda mudar corrige entao na verdade sim eh sao ah hum acho que tipo ele ela esse essa este esta carro aqui');
 /** Fala de oficina que acompanha uma pergunta sem ser dado de carro: "qual óleo eu uso nele", "me fala o óleo". */
 const FALA_COMUM = lista('vai ai eu uso nele me fala falar quero saber kolbi kolby colbi colby kolb colb kobi cobi kobe ei pressao w zero ele ela dele dela isso esse essa tem que carro');
+const OUTRO_CARRO = /^(kolbi )?(outro carro|proximo carro|novo carro|trocar de carro|mudar de carro)$/;
 const AMBIGUO = Symbol('ambiguo');
 const INICIOS_SOLTOS = new Set(['e', 'a', 'o', 'um', 'uma']);
 const conhecida = (t) => /^\d+$/.test(t) || LIGACAO.has(t) || FALA_COMUM.has(t) || VOCABULARIO.has(t);
@@ -275,6 +276,10 @@ function aplicarCarro(estado, carro) {
 function interpretar(ctx, estado, texto) {
   const p = palavras(texto);
   if (p.length === 0) return { nota: 0 };
+  if (OUTRO_CARRO.test(p.join(' '))) {
+    const r = resposta(FALAS.semCarro, null, true, 'curioso');
+    return { nota: 2, resposta: r, estado: { ...estado, ativo: null, pendencia: null, guardada: null, falhas: 0, ultima: r } };
+  }
   const c = lerCarro(p, ctx.modelos, ctx.series);
   const lidoPapo = lerPapo(p);
   const lidaPergunta = lerPergunta(p);

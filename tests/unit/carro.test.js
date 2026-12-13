@@ -328,8 +328,8 @@ describe('lerCarro: rodada 1', () => {
     expect(lerAnoSolto(palavras('34'))).toBe(2034);
   });
 
-  it('AMG com outra palavra e sem ano, classe ou amg continua ambíguo', () => {
-    expect(ler('quanto de óleo do a 35').ambiguo).toBe(true);
+  it('AMG com sigla comum no meio da frase, sem ano, classe ou amg: o número é ignorado, não é ambíguo', () => {
+    expect(ler('quanto de óleo do a 35')).toMatchObject({ ambiguo: false, desconhecido: null });
   });
 });
 
@@ -344,5 +344,34 @@ describe('lerOutroCarro', () => {
     });
   it.each(['C 200 2022', 'quanto de óleo', 'bicho 2015', ''])('nada: "%s"', (fala) => {
     expect(lerOutroCarro(palavras(fala))).toBeNull();
+  });
+});
+
+describe('lerCarro: rodada 2 (medida dita em voz alta não é carro)', () => {
+  it.each([
+    'calibra a 35 libras', 'pneu a 35 libras', 'pneu calibrado a 35', 'pneu a 32 psi', 'roda a 120', 'a 150 Nm', 'roda a 150 newtons',
+    'óleo a 300 graus', 'e 300 ml de óleo', 'quanto de óleo a 200 km', 'se 200 km rodados', 'a 100 por hora', 'tanque e 55 litros', 'e 35 libras',
+  ])('"%s" não cita carro', (fala) => {
+    expect(ler(fala)).toMatchObject({ modelo: null, familia: null, desconhecido: null, ambiguo: false });
+  });
+
+  it.each(['GLA 35 libras', 'C 43 psi', 'GLA 200 cv'])('unidade vale para qualquer sigla: %s', (fala) => {
+    expect(ler(fala).desconhecido).toBeNull();
+  });
+
+  it.each([
+    ['quanto de óleo do se 200', true], ['óleo do E 350', true], ['quanto de óleo na E 300', true],
+  ])('sigla comum com número de modelo e "do/na" na frente: %s', (fala, ambiguo) => {
+    expect(ler(fala).ambiguo).toBe(ambiguo);
+  });
+
+  it.each([['E 300', 'E 300'], ['A 35', 'A 35'], ['A 35 2021', 'A 35'], ['AMG A 35', 'A 35'], ['classe E 53', 'E 53']])(
+    '"%s" continua sendo carro fora da base', (fala, desconhecido) => {
+      expect(ler(fala).desconhecido).toBe(desconhecido);
+    });
+
+  it('C 200 por favor continua sendo C 200', () => {
+    expect(ler('C 200 2022 por favor')).toMatchObject({ modelo: 'C 200', ano: 2022 });
+    expect(ler('C 200 por favor').modelo).toBe('C 200');
   });
 });

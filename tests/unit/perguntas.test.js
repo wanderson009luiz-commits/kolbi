@@ -161,3 +161,9 @@ describe('lerPergunta: rodada 1 (a palavra sozinha é a pergunta)', () => {
     expect(lerPergunta(palavras(frase))).toBe('sem-dado');
   });
 });
+
+describe('lerPergunta: rodada 2', () => {
+  it.each(['troca o óleo a cada quanto', 'de quanto em quanto tempo troca o óleo'])('intervalo é sem-dado: %s', (frase) => {
+    expect(lerPergunta(palavras(frase))).toBe('sem-dado');
+  });
+});
