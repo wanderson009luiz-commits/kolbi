@@ -1,7 +1,7 @@
 // Service worker do Kolbi: guarda o app no aparelho e abre sem internet.
 // O endereço é dividido com outros apps: o activate só apaga caches kolbi-* e o fetch só olha o próprio.
 // Toda publicação sobe VERSAO aqui e em src/versao.js; sem isso, o A54 continua com o cache velho.
-const VERSAO = '0.2.0';
+const VERSAO = '0.2.1';
 const CACHE = `kolbi-${VERSAO}`;
 const ARQUIVOS = [
   './',

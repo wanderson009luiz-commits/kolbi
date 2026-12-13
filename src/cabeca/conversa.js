@@ -12,11 +12,12 @@ import {
 
 /**
  * Estado: o carro ativo, a pendência (a pergunta que o Kolbi fez), a pergunta guardada do mecânico,
- * quantas vezes seguidas não entendeu e a última resposta.
+ * quantas vezes seguidas não entendeu e a última resposta. `lembrar`: a última frase não foi entendida, então a próxima
+ * resposta entendida leva o nome do carro ativo.
  * Pendência: `ano` (candidatas do mesmo escopo), `modelo` (opcoes entre as candidatas; `null` = qualquer modelo, só o ano dito)
  * ou `versao` (opcoes = duas versões do mesmo modelo e ano).
  */
-const ESTADO_INICIAL = { ativo: null, pendencia: null, guardada: null, falhas: 0, ultima: null, ultimoEm: null, velho: false };
+const ESTADO_INICIAL = { ativo: null, pendencia: null, guardada: null, falhas: 0, ultima: null, ultimoEm: null, velho: false, lembrar: false };
 
 /** Sem frase entendida por este tempo, o Kolbi já não confia no carro ativo: a resposta seguinte diz de qual carro é. */
 export const LEMBRAR_MS = 300000;
@@ -347,7 +348,8 @@ function responderDoCarro(ctx, { versao, ano }, pergunta, agora, prefixar = agor
   if (pergunta === 'motor') return resposta(falaDoCarro(versao, ano), cartaoDoCarro(ctx.consulta, versao, ano), false, expressao);
   if (pergunta) {
     const dado = ctx.consulta.dadoDe(versao, ano, pergunta);
-    if (!dado) return resposta(FALAS.semDado, null, false, expressao);
+    // sem número a fala não pode parecer de outro carro: se o carro acabou de ser dito, o nome vai junto
+    if (!dado) return resposta(agora ? `${versao.modelo} ${ano}. ${FALAS.semDado}` : FALAS.semDado, null, false, expressao);
     const quem = prefixar ? `${versao.modelo} ${ano}. ` : '';
     return resposta(`${quem}${falaDoDado(dado)}`, cartaoDoDado(ctx.consulta, versao, ano, dado), false, expressao);
   }
@@ -487,10 +489,10 @@ export function criarConversa({ base, anoAtual = new Date().getFullYear(), agora
       }
 
       // passou muito tempo sem frase entendida: o carro ativo vai na frente da resposta e as falhas recomeçam
-      const velho = estado.ultimoEm !== null && agora() - estado.ultimoEm >= LEMBRAR_MS;
-      if (velho) estado = { ...estado, falhas: 0 };
-      const antes = { ...estado, velho };
-      const guardar = (novo) => { estado = { ...novo, velho: false, ultimoEm: agora() }; };
+      const demorou = estado.ultimoEm !== null && agora() - estado.ultimoEm >= LEMBRAR_MS;
+      if (demorou) estado = { ...estado, falhas: 0 };
+      const antes = { ...estado, velho: demorou || estado.lembrar };
+      const guardar = (novo) => { estado = { ...novo, velho: false, lembrar: false, ultimoEm: agora() }; };
 
       let melhor = null;
       let ouvi = '';
@@ -514,12 +516,12 @@ export function criarConversa({ base, anoAtual = new Date().getFullYear(), agora
       }
       melhor ??= ambigua;
       if (melhor?.naoEntendeu) {
-        estado = { ...melhor.estado, velho: false };
+        estado = { ...melhor.estado, velho: false, lembrar: false };
         return { entendeu: false, ouvi: '', ...melhor.resposta };
       }
       if (!melhor) {
         const r = naoEntendi(estado);
-        estado = { ...estado, falhas: estado.falhas + 1 };
+        estado = { ...estado, falhas: estado.falhas + 1, lembrar: estado.ativo !== null };
         return r;
       }
       guardar(melhor.estado);

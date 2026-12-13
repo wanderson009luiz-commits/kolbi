@@ -240,7 +240,9 @@ export function lerCarro(entrada, conhecidos, series = []) {
       const anoCurto = ANO_DE_DOIS_DIGITOS.test(seguinte ?? '') && !NAO_E_ANO.has(p[fim + 1]);
       // a sigla inteira ("GLA", "GLC") vale em qualquer lugar: "a GLA leva quanto de óleo"
       const inteira = /^(gl[abcegks]|cl[ask]|sl[cks]|eq[abces])$/.test(p[fim - 1]);
-      if (!(seguinte === undefined || /^(19|20)\d\d$/.test(seguinte) || anoCurto || inteira)) continue;
+      // "a classe A leva quanto de óleo": depois de "classe", a letra vale no meio da frase
+      const daClasse = p[fim - 2] === 'classe' && /^[a-z]$/.test(p[fim - 1]);
+      if (!(seguinte === undefined || /^(19|20)\d\d$/.test(seguinte) || anoCurto || inteira || daClasse)) continue;
       const s = siglaAntes(p, fim);
       if (!s || s.incerto) continue;
       const depoisDeClasse = p[s.inicio - 1] === 'classe';
