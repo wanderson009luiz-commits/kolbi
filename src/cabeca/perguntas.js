@@ -11,7 +11,10 @@ const PECAS_DE_TORQUE = lista(
   'cubo cabecote biela bujao vela velas carter coletor volante virabrequim comando tampa cardan eixo mancal polia filtro injetor',
 );
 const FLUIDO_DE_FREIO = lista('fluido oleo dot');
-const NORMA = lista('norma normas viscosidade especificacao sae grau aprovacao mb homologado sintetico mineral semissintetico qual que quais usa usar posso coloca colocar recomendado indicado leva');
+const NORMA = lista('sae grau aprovacao mb homologado sintetico mineral semissintetico qual que quais usa usar posso coloca colocar recomendado indicado leva tipo codigo nome marca');
+// Falar disso, mesmo sem a palavra "óleo", já é pergunta de norma.
+const NORMA_SOZINHA = lista('norma normas viscosidade especificacao');
+const LITROS = lista('litro litros');
 const PNEU = lista('pneu pneus');
 const ARREFECIMENTO = lista('radiador aditivo arrefecimento anticongelante coolant');
 const COMBUSTIVEL = lista('gasolina diesel etanol alcool');
@@ -28,62 +31,29 @@ const DEFEITO = lista(
 const INTERVALO = lista('quando tempo km quilometro quilometros quilometragem intervalo periodo meses dias horas revisao manutencao vence vencimento validade custa custo preco reais caro barato orcamento');
 // Outra peça ou outro fluido: o campo não vale.
 const OUTRA_PECA = lista(
-  `filtro bomba disco discos pastilha pastilhas lona lonas rolamento aro medida vela velas bateria cambio caixa transmissao
+  `filtro bomba disco discos pastilha pastilhas lona lonas rolamento aro vela velas bateria cambio caixa transmissao
   diferencial direcao hidraulica embreagem mao rail turbo injetor injetores sensor correia amortecedor escapamento catalisador
   ar expansao arla valvula sangria sangrar pedal abs servo`,
 );
 // Palavras de carro que, sozinhas, fazem a resposta ser "não tenho" em vez de "não entendi".
 const TECNICO = lista(
   `oleo carter freio freios pneu pneus roda rodas tanque combustivel motor radiador aditivo agua bateria vela velas
-  filtro pastilha disco codigo torque aperto cambio embreagem turbo suspensao amortecedor`,
+  filtro pastilha disco codigo torque aperto cambio embreagem turbo suspensao amortecedor medida`,
 );
 
-// Lista do aceito, por posição: perto de "óleo" e "tanque", só passa palavra que fale do carro.
-const PREPOSICAO = lista('de do da dos das no na nos nas pro pra para em num numa');
-const DEMONSTRATIVO = lista('desse dessa deste desta nesse nessa neste nesta');
+// A resposta sempre diz o assunto ("Óleo do motor: 6,6 litros"), então palavra desconhecida perto de
+// "óleo" ou "tanque" não recusa. Só recusa quando a frase cita outra peça ou outro fluido.
+const NAO_E_OLEO_DO_MOTOR = new Set([
+  ...OUTRA_PECA,
+  ...lista(`atf dct hidraulico hidraulica suspensao eixo transferencia haldex compressor limpador lavador esguicho capota teto
+  conversor intercooler coletor junta bujao tampa corrente elevador macaco radiador agua partida arranque eletrico eletrica
+  pag airmatic central cozinha soja coco`),
+]);
+const NAO_E_O_TANQUE = lista('limpador lavador esguicho arla ureia adblue expansao radiador agua oleo');
 const ARTIGO = lista('o a os as um uma');
-const PRONOME = lista('eu ele ela nos voce vc tu me te se eles elas');
-const PEDE_O_COMPLEMENTO = lista('leva pega vai usa cabe tem precisa');
-const DO_CARRO = lista(
-  `carro veiculo maquina modelo classe mercedes cliente meu minha seu sua ano esse essa este esta
-  a b c e g s v gl ml sl cla cls clk gla glb glc gle glk gls slc slk eqa eqb eqc eqe eqs amg ce`,
-);
-const NEUTRAS = lista(
-  `com sem dele dela nele nela isso aqui ai ne entao agora hoje mesmo kolbi favor e ou mas que qual quais quanto quantos quantas
-  ponho coloco boto bota coloca colocar botar vou devo preciso posso pode uso usar trocar troca aguenta serve fica entra enche vale ta
-  bom certo original novo total quantidade capacidade volume norma viscosidade tipo litro litros w mineral sintetico semissintetico
-  recomenda recomendado indicado correto chefe pessoal gente cara`,
-);
-const DO_OLEO = lista('oleo motor carter troca');
-const DO_TANQUE = lista('tanque combustivel gasolina diesel etanol alcool reserva cheio vazio');
 
-const ehNumeroDeModelo = (p, j) => /^\d+$/.test(p[j]) && (p[j].length >= 3 || p[j + 1] === 'w');
-const ehCodigoDeMotor = (p, j) => /^[a-z]{1,2}$/.test(p[j]) && /^\d{3}$/.test(p[j + 1] ?? '');
-const ehGatilho = (w) => PREPOSICAO.has(w) || DEMONSTRATIVO.has(w) || ARTIGO.has(w);
-
-function aceita(p, j, doAssunto) {
-  const w = p[j];
-  return w === undefined || ehGatilho(w) || PEDE_O_COMPLEMENTO.has(w) || PRONOME.has(w) || DO_CARRO.has(w) || NEUTRAS.has(w)
-    || doAssunto.has(w) || ehNumeroDeModelo(p, j) || ehCodigoDeMotor(p, j);
-}
-
-/** Primeira palavra a partir de `j` que não seja uma das puladas. */
-const primeiraDepois = (p, j, puladas) => {
-  while (p[j] !== undefined && puladas.has(p[j])) j++;
-  return j;
-};
-
-/** Tudo o que cerca a palavra do assunto ("oleo" ou "tanque") fala do carro? */
-function aoRedorSoFalaDoCarro(p, assunto, doAssunto) {
-  if (!p.includes(assunto)) return true;
-  return p.every((w, i) => {
-    if (w === assunto) return aceita(p, i + 1, doAssunto);
-    if (w === 'motor' && /^eletric[oa]$/.test(p[i + 1] ?? '')) return false;
-    if (PEDE_O_COMPLEMENTO.has(w)) return aceita(p, primeiraDepois(p, i + 1, new Set([...ARTIGO, ...PRONOME])), doAssunto);
-    if (ehGatilho(w)) return aceita(p, primeiraDepois(p, i + 1, ARTIGO), doAssunto);
-    return true;
-  });
-}
+/** Câmbio automático pelo nome: "7 g", "8 g", "9 g". */
+const ehCambioPorNome = (p) => p.some((w, i) => /^[789]$/.test(w) && p[i + 1] === 'g');
 
 /** "com o filtro", "trocar o filtro": filtro que vem na troca de óleo não é outra peça. */
 function semFiltroDaTroca(p) {
@@ -103,6 +73,8 @@ const ehCodigoDeFalha = (p, i) => {
 };
 
 const temPadraoDeViscosidade = (p) => p.some((t, i) => /^\d+$/.test(t) && p[i + 1] === 'w' && /^\d+$/.test(p[i + 2] ?? ''));
+// Norma MB: "229 51", "229 5", "229 71".
+const temNumeroDeNormaMB = (p) => p.some((t, i) => /^22[689]$/.test(t) && /^\d{1,2}$/.test(p[i + 1] ?? ''));
 
 /**
  * @param {string[]} p
@@ -122,7 +94,7 @@ export function lerPergunta(entrada) {
   const pressaoDePneu = t.has('pressao') && tem(PNEU);
   if (tem(INTERVALO) || tem(DEFEITO) || (t.has('pressao') && !pressaoDePneu)) return tecnico || t.has('pressao') ? 'sem-dado' : null;
 
-  if (tem(TORQUE)) {
+  if (tem(TORQUE) && !t.has('conversor')) {
     return t.has('roda') || t.has('rodas') ? (tem(PECAS_DE_TORQUE) ? 'torque-motor' : 'roda') : 'torque-motor';
   }
 
@@ -134,16 +106,19 @@ export function lerPergunta(entrada) {
     const freio = t.has('freio') || t.has('freios') || t.has('dot');
     if (freio && tem(FLUIDO_DE_FREIO)) campos.add('freio');
 
-    if (!freio && !aoRedorSoFalaDoCarro(p, 'oleo', DO_OLEO)) semDado = true;
-    else if (!freio && (t.has('oleo') || t.has('carter'))) {
-      if (tem(QUANTIDADE)) campos.add('oleo');
-      else if (tem(NORMA) || temPadraoDeViscosidade(p)) campos.add('norma');
+    const litrosNoMotor = tem(LITROS) && p.some((w, i) => w === 'no' && p[i + 1] === 'motor');
+    const falaDeOleo = t.has('oleo') || t.has('carter') || litrosNoMotor;
+    const pedeNorma = tem(NORMA_SOZINHA) || temPadraoDeViscosidade(p) || temNumeroDeNormaMB(p);
+    if (!freio && (falaDeOleo || pedeNorma)) {
+      if (tem(NAO_E_OLEO_DO_MOTOR) || ehCambioPorNome(p)) semDado = true;
+      else if (falaDeOleo && tem(QUANTIDADE)) campos.add('oleo');
+      else if (pedeNorma || (falaDeOleo && tem(NORMA))) campos.add('norma');
       else campos.add('oleo');
-    } else if (!freio && temPadraoDeViscosidade(p)) campos.add('norma');
+    }
 
     if (tem(CALIBRAGEM) || pressaoDePneu) campos.add('pneu');
 
-    if (!aoRedorSoFalaDoCarro(p, 'tanque', DO_TANQUE)) semDado = true;
+    if (t.has('tanque') && tem(NAO_E_O_TANQUE)) semDado = true;
     else if (t.has('tanque') || ((t.has('combustivel') || tem(COMBUSTIVEL)) && tem(QUANTIDADE))) campos.add('tanque');
 
     if (tem(ARREFECIMENTO)) {
@@ -153,7 +128,8 @@ export function lerPergunta(entrada) {
 
     if (campos.size === 0 && !semDado) {
       const mDigitos = p.some((w, i) => (w === 'm' || w === 'eme') && /^\d{3}$/.test(p[i + 1] ?? ''));
-      if ((t.has('motor') && (tem(PEDIDO_DE_MOTOR) || mDigitos)) || tem(POTENCIA) || t.has('combustivel') || tem(COMBUSTIVEL)) {
+      const pedeMotor = t.has('motor') && (tem(PEDIDO_DE_MOTOR) || mDigitos || tem(LITROS));
+      if (pedeMotor || tem(POTENCIA) || t.has('combustivel') || tem(COMBUSTIVEL)) {
         return 'motor';
       }
     }

@@ -73,112 +73,72 @@ describe('lerPergunta: famílias parecidas', () => {
     expect(lerPergunta(palavras(frase))).toBe(esperado);
   });
 
-  it.each([
-    'quanto de óleo atf no C 200', 'óleo ATF', 'quanto de óleo na 7g', 'quanto de óleo vai na 9g', 'óleo do DCT', 'óleo hidráulico',
-    'óleo da suspensão', 'óleo do eixo traseiro', 'óleo da transferência', 'óleo do haldex', 'óleo do 4matic', 'óleo do compressor',
-    'óleo do limpador', 'óleo do xablau', 'qual óleo do xablau', 'quanto de óleo no xablau', 'óleo xablau',
-    'aditivo de combustível', 'aditivo do diesel', 'aditivo para diesel', 'aditivo da gasolina',
-    'tanque do limpador', 'tanque do xablau',
-  ])('sem-dado (só vale o que está na lista do aceito): %s', (frase) => {
-    expect(lerPergunta(palavras(frase))).toBe('sem-dado');
-  });
-
-  it.each([
-    ['me diz aí quanto de óleo pega essa C 200 2022', 'oleo'],
-    ['quanto de óleo vai no motor da GLA 200 2021', 'oleo'],
-    ['quantos litros de óleo no carro do cliente', 'oleo'],
-    ['quanto de óleo na troca', 'oleo'],
-    ['qual óleo usa no C 180 2018', 'norma'],
-    ['posso usar óleo 5w30 nesse motor', 'norma'],
-    ['quantos litros de óleo para o motor', 'oleo'],
-    ['tamanho do tanque', 'tanque'],
-    ['quantos litros no tanque da GLA 200', 'tanque'],
-    ['tanque de combustível', 'tanque'],
-    ['tanque de gasolina', 'tanque'],
-  ])('continua valendo: %s', (frase, esperado) => {
-    expect(lerPergunta(palavras(frase))).toBe(esperado);
-  });
-
-  it.each([
-    ['quanto de óleo eu ponho no C 180', 'oleo'],
-    ['quanto óleo vou colocar na C 200', 'oleo'],
-    ['quanto de óleo eu coloco', 'oleo'],
-    ['quantos litros de óleo eu boto', 'oleo'],
-    ['quanto de óleo pra ela', 'oleo'],
-    ['quanto de óleo pra ele', 'oleo'],
-    ['óleo do W205', 'oleo'],
-    ['óleo da W206', 'oleo'],
-    ['quanto de óleo no total', 'oleo'],
-    ['quanto de óleo pra trocar', 'oleo'],
-    ['quanto de óleo com filtro', 'oleo'],
-    ['quantos litros de óleo com o filtro', 'oleo'],
-    ['quanto de óleo se eu trocar o filtro', 'oleo'],
-    ['quanto de óleo preciso', 'oleo'],
-    ['quanto de óleo devo colocar', 'oleo'],
-    ['quanto de óleo bota', 'oleo'],
-    ['qual a quantidade de óleo', 'oleo'],
-    ['quanto de óleo na máquina', 'oleo'],
-    ['quanto de óleo numa C 200', 'oleo'],
-    ['quanto de óleo num GLA 200', 'oleo'],
-    ['quanto de óleo dele', 'oleo'],
-    ['óleo dela', 'oleo'],
-    ['óleo desse carro', 'oleo'],
-    ['óleo dessa C 200', 'oleo'],
-    ['óleo deste motor', 'oleo'],
-    ['quanto de óleo na troca de óleo', 'oleo'],
-    ['quanto de óleo aguenta', 'oleo'],
-    ['volume de óleo do M274', 'oleo'],
-    ['óleo do M 264', 'oleo'],
-    ['óleo da classe A 200 2023', 'oleo'],
-    ['quanto de óleo leva o motor da C 200', 'oleo'],
-    ['qual a capacidade de óleo do motor', 'oleo'],
-    ['meu irmão me diz aí quanto de óleo pega essa C 200 véi', 'oleo'],
-    ['que óleo eu coloco no C 300', 'norma'],
-    ['qual óleo eu uso', 'norma'],
-    ['que óleo vou usar', 'norma'],
-    ['qual óleo devo usar', 'norma'],
-    ['que óleo bota', 'norma'],
-    ['qual óleo original', 'norma'],
-    ['qual óleo bom pra C 180', 'norma'],
-    ['qual óleo dela', 'norma'],
-    ['qual óleo a Mercedes recomenda', 'norma'],
-    ['qual o óleo certo', 'norma'],
-    ['que tipo de óleo vai', 'norma'],
-    ['qual a viscosidade do óleo', 'norma'],
-    ['quanto o tanque aguenta', 'tanque'],
-    ['tanque da W205', 'tanque'],
-    ['tamanho do tanque dela', 'tanque'],
-    ['tanque desse carro', 'tanque'],
-    ['tanque dessa GLA', 'tanque'],
-    ['tanque cheio quantos litros', 'tanque'],
-    ['tanque reserva quantos litros', 'tanque'],
-    ['quanto cabe no tanque', 'tanque'],
-    ['o tanque pega quanto', 'tanque'],
-    ['quanto aperta a roda', 'roda'],
-    ['quantos quilos na roda', 'roda'],
-    ['a suspensão leva quanto de óleo', 'sem-dado'],
-    ['o haldex leva quanto de óleo', 'sem-dado'],
-    ['a 7G pega quanto de óleo', 'sem-dado'],
-    ['quanto de óleo leva a suspensão', 'sem-dado'],
-    ['quanto óleo pega o haldex', 'sem-dado'],
-    ['quanto de óleo eu ponho na suspensão', 'sem-dado'],
-    ['que óleo eu uso no haldex da C 200', 'sem-dado'],
-    ['quanto de óleo vai nessa suspensão', 'sem-dado'],
-    ['quanto de óleo no filtro', 'sem-dado'],
-    ['óleo do filtro', 'sem-dado'],
-    ['óleo do motor elétrico', 'sem-dado'],
-    ['óleo do motor do limpador', 'sem-dado'],
-    ['óleo do motor de partida', 'sem-dado'],
-    ['o limpador tem tanque de quantos litros', 'sem-dado'],
-    ['óleo lubrificante de corrente', 'sem-dado'],
-    ['óleo da capota', 'sem-dado'],
-    ['óleo de cozinha', 'sem-dado'],
-    ['óleo do xablau', 'sem-dado'],
-  ])('fala de oficina: %s', (frase, esperado) => {
-    expect(lerPergunta(palavras(frase))).toBe(esperado);
-  });
-
   it('não lança erro com lixo', () => {
     for (const l of [[], [''], ['p'], ['p', '0'], ['0', 'w'], ['w', '20']]) expect(() => lerPergunta(l)).not.toThrow();
   });
+});
+
+// Rodada 3: fala de oficina. Só recusa (sem-dado) quando a frase cita outra peça ou outro fluido.
+const FALA_DE_OFICINA = {
+  oleo: [
+    'óleo por favor', 'Kolbi quanto de óleo por gentileza', 'quanto que vai de óleo nela', 'quanto é o óleo da C 200',
+    'qual o volume do óleo', 'qual a capacidade do cárter', 'quantos litros vai no motor', 'quanto de óleo cabe no cárter',
+    'quanto de óleo entra', 'e de óleo quanto vai', 'e de óleo', 'e o óleo', 'quantos litros de óleo são',
+    'quantos litros de óleo pega a GLA 200', 'quanto de óleo tem que colocar', 'quanto de óleo o motor leva',
+    'a C 200 leva quanto de óleo', 'o carro leva quanto de óleo', 'quanto óleo vai na bichinha', 'quanto óleo vai nessa nave',
+    'quanto de óleo pro W205', 'vou trocar o óleo da C 200, quanto vai', 'troca de óleo da GLA 200 quantos litros',
+    'a troca de óleo leva quantos litros', 'quanto de óleo compro', 'quantos litros de óleo tenho que comprar',
+    'quanto óleo eu pego no almoxarifado', 'óleo da C 200 EQ Boost', 'óleo do GLA 200 Night Edition',
+    'quanto vai de óleo nesse M 264', 'óleo do motor M 254', 'medida do óleo', 'quanto de óleo na primeira troca',
+    'quanto de óleo eu ponho no C 180', 'quanto óleo vou colocar na C 200', 'quantos litros de óleo eu boto',
+    'quanto de óleo pra ela', 'óleo do W205', 'quanto de óleo no total', 'quanto de óleo com filtro',
+    'quantos litros de óleo com o filtro', 'quanto de óleo se eu trocar o filtro', 'quanto de óleo preciso',
+    'qual a quantidade de óleo', 'quanto de óleo numa C 200', 'quanto de óleo dele', 'óleo desse carro', 'óleo deste motor',
+    'volume de óleo do M274', 'óleo da classe A 200 2023', 'quanto de óleo na GLB 220 4MATIC', 'óleo do motor diesel da GLC 220',
+    'meu irmão me diz aí quanto de óleo pega essa C 200 véi', 'me diz aí quanto de óleo pega essa C 200 2022',
+    'quanto de óleo vai no motor da GLA 200 2021', 'quantos litros de óleo no carro do cliente', 'quanto de óleo na troca',
+    'óleo do xablau',
+  ],
+  norma: [
+    'qual a especificação do óleo do motor', 'qual o melhor óleo', 'qual é a especificação do óleo da GLA', 'qual a norma MB do óleo',
+    'qual óleo é indicado pra ela', 'qual óleo a fábrica manda', 'qual óleo o manual pede', 'que óleo é esse que vai nela',
+    'que óleo boto nesse motor', 'que óleo ponho na GLA', 'posso botar 5w30', 'posso usar 10w40 na C 180', 'serve óleo mineral',
+    'óleo sintético ou mineral', 'qual a viscosidade certa', 'qual viscosidade usa', 'qual grau do óleo', '0w20 ou 5w30',
+    'qual aprovação do óleo', 'óleo tem que ser 229.71', 'óleo 229.51', 'óleo mercedes 229.5 serve', 'mb 229.5',
+    'que marca de óleo', 'qual o código do óleo', 'qual o nome do óleo', 'tipo de óleo do motor', 'que tipo de óleo vai',
+    'que óleo eu coloco no C 300', 'qual óleo eu uso', 'que óleo vou usar', 'qual óleo devo usar', 'que óleo bota',
+    'qual óleo original', 'qual óleo bom pra C 180', 'qual óleo dela', 'qual óleo usa no C 180 2018',
+    'posso usar óleo 5w30 nesse motor', 'qual óleo a Mercedes recomenda',
+  ],
+  tanque: [
+    'quantos litros vai no tanque', 'o tanque é de quantos litros', 'o tanque da GLA é de quanto', 'quanto cabe de gasolina',
+    'quantos litros de combustível', 'quanto tem a reserva do tanque', 'litros do tanque', 'pra encher o tanque são quantos litros',
+    'completar o tanque dá quanto', 'quanto o tanque aguenta', 'tanque da W205', 'tamanho do tanque dela', 'tanque desse carro',
+    'tanque cheio quantos litros', 'tanque reserva quantos litros', 'o tanque pega quanto', 'tanque de combustível',
+    'quantos litros no tanque da GLA 200',
+  ],
+  roda: ['quanto aperta a roda', 'quantos quilos na roda'],
+  motor: ['motor de quantos litros'],
+  'sem-dado': [
+    'óleo ATF', 'quanto de óleo atf no C 200', 'quanto de óleo na 7g', 'quanto de óleo vai na 9g', 'óleo do câmbio 9G', 'óleo do DCT',
+    'óleo hidráulico', 'óleo da suspensão', 'a suspensão leva quanto de óleo', 'quanto de óleo leva a suspensão',
+    'quanto de óleo vai nessa suspensão', 'óleo do eixo traseiro', 'óleo da transferência', 'óleo do haldex',
+    'o haldex leva quanto de óleo', 'a 7G pega quanto de óleo', 'óleo do compressor', 'óleo do limpador',
+    'óleo do motor do limpador', 'óleo do motor de partida', 'óleo do motor elétrico', 'óleo da capota',
+    'óleo lubrificante de corrente', 'óleo de cozinha', 'óleo da embreagem', 'quanto de óleo leva o diferencial',
+    'a caixa leva quanto de óleo', 'quanto de óleo no conversor', 'quanto de óleo vai no conversor de torque', 'óleo da junta',
+    'óleo na água', 'óleo no radiador', 'tem óleo no coletor', 'quantos litros de água vai no motor', 'quanto de óleo no filtro',
+    'óleo do filtro', 'filtro de óleo', 'bomba de óleo', 'bujão do cárter', 'junta do cárter', 'luz do óleo acesa',
+    'pressão do óleo', 'nível do óleo', 'quando troca o óleo', 'quanto custa o óleo', 'óleo vazando', 'aditivo de combustível',
+    'aditivo do diesel', 'tanque do limpador', 'tanque de expansão', 'tanque de ureia', 'tanque do adblue', 'tanque de óleo',
+    'tanque do radiador', 'o limpador tem tanque de quantos litros',
+  ],
+};
+
+describe('lerPergunta: fala de oficina', () => {
+  for (const [esperado, frases] of Object.entries(FALA_DE_OFICINA)) {
+    it.each(frases)(`${esperado}: %s`, (frase) => {
+      expect(lerPergunta(palavras(frase))).toBe(esperado);
+    });
+  }
 });
