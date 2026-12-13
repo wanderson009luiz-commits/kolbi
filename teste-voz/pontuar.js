@@ -13,11 +13,13 @@ export function compactar(texto) {
 }
 
 /** Palavras sem acento e sem caixa; letras e dígitos colados se separam ("65ml" vira "65" e "ml").
- * Número com vírgula ou ponto decimal fica numa palavra só, sempre com vírgula: "5.2" vira "5,2", que não é "52".
+ * Número com vírgula ou ponto decimal fica numa palavra só, sempre com vírgula: "5.2" e "5 vírgula 2" viram "5,2",
+ * que não é "52".
  * @param {string|null} texto @returns {string[]} */
 function palavras(texto) {
   if (texto == null) return [];
-  return (normalizar(texto).match(/\d+(?:[.,]\d+)*|[a-z]+/g) ?? []).map((p) => p.replace(/\./g, ','));
+  const junto = normalizar(texto).replace(/(\d) virgula (?=\d)/g, '$1,');
+  return (junto.match(/\d+(?:[.,]\d+)*|[a-z]+/g) ?? []).map((p) => p.replace(/\./g, ','));
 }
 
 const POR_EXTENSO = new Set(('zero um uma dois duas tres quatro cinco seis sete oito nove dez onze doze treze '
@@ -27,21 +29,30 @@ const POR_EXTENSO = new Set(('zero um uma dois duas tres quatro cinco seis sete 
   + 'novecentas mil').split(' '));
 
 const ehNumero = (p) => p !== undefined && (/^\d/.test(p) || POR_EXTENSO.has(p));
+const ligaNumeros = (p) => p === 'e' || p === 'virgula';
 
 /** Um número por extenso não vale como pedaço de outro maior: "dois mil e vinte" não acerta dentro de
- * "dois mil e vinte e dois", nem "sessenta e cinco" dentro de "cento e sessenta e cinco",
- * nem "pê zero quatro cinco cinco" dentro de "pê zero quatro cinco cinco cinco".
+ * "dois mil e vinte e dois", nem "sessenta e cinco" dentro de "cento e sessenta e cinco" ou de
+ * "sessenta e cinco vírgula cinco", nem "pê zero quatro cinco cinco" dentro de "pê zero quatro cinco cinco cinco".
  * @param {string[]} texto @param {number} inicio primeira palavra do trecho @param {number} fim logo depois da última
  * @param {string[]} alvo palavras da alternativa @returns {boolean} */
 function numeroContinua(texto, inicio, fim, alvo) {
   const depois = POR_EXTENSO.has(alvo[alvo.length - 1])
-    && (ehNumero(texto[fim]) || (texto[fim] === 'e' && ehNumero(texto[fim + 1])));
-  const antes = POR_EXTENSO.has(alvo[0]) && texto[inicio - 1] === 'e' && ehNumero(texto[inicio - 2]);
+    && (ehNumero(texto[fim]) || (ligaNumeros(texto[fim]) && ehNumero(texto[fim + 1])));
+  const antes = POR_EXTENSO.has(alvo[0]) && ligaNumeros(texto[inicio - 1]) && ehNumero(texto[inicio - 2]);
   return depois || antes;
 }
 
+/** Modelo com as letras separadas também é outro modelo: "G L C 200", "GL C200" e "gê ele cê 200" são GLC 200,
+ * não C 200, e "C L A 200" é CLA 200, não A 200.
+ * @param {string[]} texto @param {number} inicio primeira palavra do trecho
+ * @param {string[]} alvo palavras da alternativa @returns {boolean} */
+function siglaComecaAntes(texto, inicio, alvo) {
+  return ehNumero(alvo[1]) && /^([gcs]?l|ele)$/.test(texto[inicio - 1] ?? '');
+}
+
 /** A alternativa acerta quando é igual a palavras inteiras e seguidas da transcrição, juntas sem espaço
- * ("C200", "C-200" e "C 200" valem igual), e não é só o começo ou o fim de um número maior.
+ * ("C200", "C-200" e "C 200" valem igual), e não é só um pedaço de um número ou de um modelo maior.
  * @param {string[]} texto palavras da transcrição @param {string} alternativa @returns {boolean} */
 function acerta(texto, alternativa) {
   const alvo = palavras(alternativa);
@@ -51,7 +62,7 @@ function acerta(texto, alternativa) {
     let trecho = '';
     for (let fim = inicio; fim < texto.length && trecho.length < junto.length; fim++) {
       trecho += texto[fim];
-      if (trecho === junto && !numeroContinua(texto, inicio, fim + 1, alvo)) return true;
+      if (trecho === junto && !numeroContinua(texto, inicio, fim + 1, alvo) && !siglaComecaAntes(texto, inicio, alvo)) return true;
     }
   }
   return false;
