@@ -94,9 +94,23 @@ it('onend que nunca chega: fim em limiteDaFala e cancel', async () => {
   expect(s.cancel).toHaveBeenCalled();
 });
 
-it('limiteDaFala: no mínimo 2500 ms, 110 ms por letra', () => {
+it('limiteDaFala: 110 ms por letra, cada dígito vale 9 letras, entre 2500 e 30000', () => {
   expect(limiteDaFala('oi')).toBe(2500);
   expect(limiteDaFala('a'.repeat(100))).toBe(11000);
+  expect(limiteDaFala('2022')).toBe(3960);
+  expect(limiteDaFala('a'.repeat(400))).toBe(30000);
+});
+
+it('o limite do timer vem do texto já convertido por paraFala', async () => {
+  const s = sinteseFalsa();
+  const texto = 'MB 229.71, 229.51 e 229.52, tudo em 2022 e 2023';
+  const p = criar(s).falar(texto);
+  const limite = limiteDaFala(paraFala(texto));
+  expect(limite).not.toBe(limiteDaFala(texto));
+  await vi.advanceTimersByTimeAsync(limite - 1);
+  expect(s.cancel).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(await p).toBe('fim');
 });
 
 it('falar de novo no meio: a primeira é cortada e a segunda começa', async () => {
@@ -129,6 +143,8 @@ it.each([
   ['W206', 'W 206'],
   ['MB 229.71', 'M B 229 ponto 71'],
   ['MB 229.51, 229.52 ou 229.61', 'M B 229 ponto 51, 229 ponto 52 ou 229 ponto 61'],
+  ['MB 229.5', 'M B 229 ponto 5'],
+  ['MB 331.0', 'M B 331 ponto 0'],
   ['0W-20', '0 W 20'],
   ['150 Nm', '150 newton-metro'],
   ['80 Nm', '80 newton-metro'],
