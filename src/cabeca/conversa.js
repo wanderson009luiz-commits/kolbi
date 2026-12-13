@@ -1,8 +1,8 @@
 // A conversa: junta o carro, a pergunta e o papo com a base. Funções puras sobre um estado pequeno;
 // só `entender` guarda o estado novo. Nenhum número técnico nasce aqui: quem fala é o dado da base.
 import { palavras } from './texto.js';
-import { lerCarro, lerAnoSolto } from './carro.js';
-import { lerPergunta } from './perguntas.js';
+import { lerCarro, lerAnoSolto, lerOutroCarro } from './carro.js';
+import { lerPergunta, VOCABULARIO } from './perguntas.js';
 import { lerPapo, temOfensa } from './papo.js';
 import { criarConsulta } from '../base/consulta.js';
 import {
@@ -19,17 +19,27 @@ import {
 const ESTADO_INICIAL = { ativo: null, pendencia: null, guardada: null, falhas: 0, ultima: null };
 
 const IMEDIATAS = new Set(['torque-motor', 'protocolo', 'sem-dado']);
-// Letras faladas que, antes de "a", fazem o "a" ser parte de uma sigla ("gê ele a 200") e não o artigo.
-const LETRAS_FALADAS = new Set(['g', 'l', 'c', 'b', 's', 'ge', 'je', 'ele', 'ce', 'se', 'ser', 'sei', 'si', 'be', 'esse', 'gl', 'cl', 'ml', 'sl', 'eq']);
 
+const lista = (texto) => new Set(texto.split(/\s+/));
+/** Palavras que não dizem nada de carro e podem cercar um ano: "e 2020", "não, é 2020", "quis dizer 2020". */
+const LIGACAO = lista('e o a os as um uma do da de no na em pra para ano modelo agora se for foi nao quis dizer errei desculpa troca trocar muda mudar corrige entao na verdade sim eh');
+/** Fala de oficina que acompanha uma pergunta sem ser dado de carro: "qual óleo eu uso nele", "me fala o óleo". */
+const FALA_COMUM = lista('vai ai eu uso nele me fala falar quero saber kolbi kolby colbi colby kolb colb kobi cobi kobe ei pressao w zero ele ela dele dela isso esse essa tem que carro');
+const AMBIGUO = Symbol('ambiguo');
+const INICIOS_SOLTOS = new Set(['e', 'a', 'o', 'um', 'uma']);
+const conhecida = (t) => /^\d+$/.test(t) || LIGACAO.has(t) || FALA_COMUM.has(t) || VOCABULARIO.has(t);
 const ehNumero3 = (t) => /^\d{3}$/.test(t ?? '');
 const sigla = (modelo) => modelo.split(' ')[0];
 const numeroDo = (modelo) => modelo.split(' ')[1] ?? '';
 const distintos = (lista) => [...new Set(lista)];
 const rotulo = (escopo) => (escopo.tipo === 'modelo' ? escopo.nome : escopo.tipo === 'familia' ? rotuloDaClasse(escopo.sigla) : listaCom(escopo.series));
 
-/** "a 200" no meio de uma pendência é só o número; "gê ele a 200" continua sendo GLA. */
-const semArtigo = (p) => p.filter((t, i) => !(t === 'a' && ehNumero3(p[i + 1]) && p[i - 1] !== 'classe' && !LETRAS_FALADAS.has(p[i - 1])));
+/** Respondendo a uma pergunta do Kolbi, "é a 300" e "a 200" são só o número: tira o "e", "a" e "o" do começo. */
+function semInicio(p) {
+  let i = 0;
+  while (i < p.length && INICIOS_SOLTOS.has(p[i])) i++;
+  return p.slice(i);
+}
 
 function criarContexto({ base, anoAtual }) {
   const consulta = criarConsulta({ base, anoAtual });
@@ -43,7 +53,11 @@ function criarContexto({ base, anoAtual }) {
 const valemNoAno = (ctx, candidatas, ano) => candidatas.filter((v) => ctx.consulta.versoesDe(v.modelo, ano).some((x) => x.id === v.id));
 
 /** O que o mecânico citou: família, série(s), modelo, algo fora da base ou nada que se entenda. */
-function mencaoDe(ctx, c) {
+function mencaoDe(ctx, c, p) {
+  if (!c.modelo && !c.familia && c.series.length === 0) {
+    const outro = lerOutroCarro(p);
+    if (outro) return { tipo: 'fora', fala: outro.tipo === 'van' ? foraDaBase(outro.nome) : FALAS.outraMarca, esquece: true };
+  }
   if (c.ambiguo) return { tipo: 'ambiguo' };
   const dasSeries = (versoes) => (c.series.length === 0 ? versoes : versoes.filter((v) => c.series.includes(v.serie)));
   let escopo = null;
@@ -58,7 +72,7 @@ function mencaoDe(ctx, c) {
     escopo = { tipo: 'serie', series: c.series };
     candidatas = dasSeries(ctx.todas);
   } else if (c.desconhecido) {
-    return { tipo: 'fora', nome: c.desconhecido };
+    return { tipo: 'fora', fala: foraDaBase(c.desconhecido), esquece: true };
   } else {
     return null;
   }
@@ -88,7 +102,7 @@ function resolver(ctx, escopo, candidatas, ano) {
   if (modelos.length > 1) {
     const opcoes = ordenar(modelos, escopo);
     const pergunta = perguntaDoModelo(escopo, opcoes);
-    return { tipo: 'pergunta', fala: pergunta, pendencia: { tipo: 'modelo', escopo, opcoes, candidatas: vigentes, ano, pergunta, curta: pergunta } };
+    return { tipo: 'pergunta', fala: pergunta, pendencia: { tipo: 'modelo', escopo, opcoes, candidatas: vigentes, todas: candidatas, ano, pergunta, curta: pergunta } };
   }
   if (ano === null) {
     const pergunta = perguntaDoAno(modelos[0]);
@@ -135,18 +149,26 @@ function pelaPendencia(ctx, pend, p, c) {
 
   if (pend.tipo === 'modelo') {
     if (pend.opcoes === null) return null;
-    const lido = lerCarro(semArtigo(p), ctx.modelos, ctx.series);
+    const q = semInicio(p);
+    const lido = lerCarro(q, ctx.modelos, ctx.series);
     if (lido.ambiguo || lido.desconhecido || lido.familia) return null;
     let modelo = null;
     if (lido.modelo) {
       if (!pend.opcoes.includes(lido.modelo)) return null;
       modelo = lido.modelo;
     } else {
-      const numeros = p.filter(ehNumero3);
-      const so = pend.opcoes.filter((m) => numeros.includes(numeroDo(m)));
-      if (so.length === 1) modelo = so[0];
+      const numeros = q.filter(ehNumero3);
+      const pelaNumero = pend.opcoes.filter((m) => numeros.includes(numeroDo(m)));
+      const diesel = (m) => m.endsWith(' d');
+      if (pelaNumero.length === 1) modelo = pelaNumero[0];
+      else if (numeros.length === 0 && q.includes('diesel') && pend.opcoes.filter(diesel).length === 1) modelo = pend.opcoes.find(diesel);
+      else if (numeros.length === 0 && q.includes('gasolina') && pend.opcoes.filter((m) => !diesel(m)).length === 1) modelo = pend.opcoes.find((m) => !diesel(m));
     }
-    if (!modelo) return null;
+    if (!modelo) {
+      // só o ano: a família ou a série não se esquecem
+      const soAno = lerAnoDaFrase(q, lido);
+      return typeof soAno === 'number' ? resolver(ctx, pend.escopo, pend.todas, soAno) : null;
+    }
     const ano = lerAnoSolto(p) ?? pend.ano;
     return resolver(ctx, { tipo: 'modelo', nome: modelo }, pend.candidatas.filter((v) => v.modelo === modelo), ano);
   }
@@ -168,6 +190,19 @@ function pelaPendencia(ctx, pend, p, c) {
 // ---------------------------------------------------------------- o carro de uma alternativa
 
 /**
+ * Ano solto, numa frase sem modelo, família nem série. Dois dígitos só valem com palavras de ligação em volta
+ * ("e 20", "troca pra 2020"); quatro dígitos aceitam também as palavras de pergunta ("quanto de óleo no 2019").
+ * Com palavra desconhecida junto, o ano de quatro dígitos deixa a frase ambígua e o de dois é ignorado.
+ * @returns {number|typeof AMBIGUO|null}
+ */
+function lerAnoDaFrase(p, c) {
+  const soltas = p.filter((t) => !/^\d+$/.test(t));
+  if (c.ano !== null) return soltas.every((t) => LIGACAO.has(t) || VOCABULARIO.has(t)) ? c.ano : AMBIGUO;
+  const curto = lerAnoSolto(p);
+  return curto !== null && soltas.every((t) => LIGACAO.has(t)) ? curto : null;
+}
+
+/**
  * O que a frase faz com o carro. `nota` é a parte do carro na nota da alternativa; `agora` diz que o carro foi dito ou completado agora.
  * @returns {{tipo: string, nota: number, agora: boolean}|null} null = a frase não fala de carro
  */
@@ -179,9 +214,9 @@ function lerDoCarro(ctx, estado, p, c) {
     if (r) return { ...r, nota: 4, agora: true };
   }
 
-  const m = mencaoDe(ctx, c);
+  const m = mencaoDe(ctx, c, p);
   if (m?.tipo === 'ambiguo') return { tipo: 'ambiguo', nota: 0, agora: false };
-  if (m?.tipo === 'fora') return { tipo: 'fora', fala: foraDaBase(m.nome), pendencia: null, esquece: true, nota: 1, agora: true };
+  if (m?.tipo === 'fora') return { tipo: 'fora', fala: m.fala, pendencia: null, esquece: true, nota: 1, agora: true };
   if (m) {
     const ano = c.ano ?? (pendencia?.tipo === 'modelo' && pendencia.opcoes === null ? pendencia.ano : null);
     const nota = m.tipo === 'modelo' ? (ano === null ? 3 : 4) : 1;
@@ -193,8 +228,10 @@ function lerDoCarro(ctx, estado, p, c) {
   }
 
   // só o ano ("e 2020?")
-  const ano = c.ano ?? (p.length <= 3 ? lerAnoSolto(p) : null);
-  if (ano === null) return null;
+  const solto = lerAnoDaFrase(p, c);
+  if (solto === null) return null;
+  if (solto === AMBIGUO) return { tipo: 'ambiguo', nota: 0, agora: false };
+  const ano = solto;
   if (ativo) {
     const modelo = ativo.versao.modelo;
     return { ...resolver(ctx, { tipo: 'modelo', nome: modelo }, ctx.consulta.versoesDe(modelo, null), ano), nota: 1, agora: true };
@@ -211,13 +248,13 @@ function lerDoCarro(ctx, estado, p, c) {
 const resposta = (fala, cartao, perguntar, expressao) => ({ fala, cartao, perguntar, expressao });
 
 /** A fala e o cartão de um carro completo: a pergunta (`campo`, `motor`) ou, sem pergunta, o próprio carro. */
-function responderDoCarro(ctx, { versao, ano }, pergunta, agora) {
+function responderDoCarro(ctx, { versao, ano }, pergunta, agora, prefixar = agora) {
   const expressao = agora ? 'entendi' : 'neutro';
   if (pergunta === 'motor') return resposta(falaDoCarro(versao, ano), cartaoDoCarro(ctx.consulta, versao, ano), false, expressao);
   if (pergunta) {
     const dado = ctx.consulta.dadoDe(versao, ano, pergunta);
     if (!dado) return resposta(FALAS.semDado, null, false, expressao);
-    const quem = agora ? `${versao.modelo} ${ano}. ` : '';
+    const quem = prefixar ? `${versao.modelo} ${ano}. ` : '';
     return resposta(`${quem}${falaDoDado(dado)}`, cartaoDoDado(ctx.consulta, versao, ano, dado), false, expressao);
   }
   return resposta(`${falaDoCarro(versao, ano)} ${FALAS.quer}`, cartaoDoCarro(ctx.consulta, versao, ano), true, 'entendi');
@@ -244,7 +281,9 @@ function interpretar(ctx, estado, texto) {
   const assunto = (lidaPergunta !== null || lidoPapo !== null) ? 2 : 0;
   const carro = lerDoCarro(ctx, estado, p, c);
   const nota = (carro?.nota ?? 0) + assunto;
-  if (nota === 0) return { nota: 0 };
+  // frase ambígua, sem pendência aberta: o carro ativo não vale mais
+  const ambigua = carro?.tipo === 'ambiguo' && !estado.pendencia;
+  if (nota === 0) return ambigua ? { nota: 0, ...descartar(estado, null) } : { nota: 0 };
 
   // dentro da alternativa: carro vence papo; pergunta vence papo; papo vence sem-dado
   let pergunta = lidaPergunta;
@@ -257,15 +296,17 @@ function interpretar(ctx, estado, texto) {
   if (papo) return { nota, ...doPapo(estado, papo, novo) };
 
   if (pergunta !== null && IMEDIATAS.has(pergunta)) {
-    const depois = temCarro ? aplicarCarro(novo, carro) : novo;
-    const r = resposta(FALAS_IMEDIATAS[pergunta], null, false, 'neutro');
+    const depois = temCarro ? aplicarCarro(novo, carro) : (ambigua ? { ...novo, ativo: null } : novo);
+    const fala = carro?.tipo === 'fora' ? carro.fala : FALAS_IMEDIATAS[pergunta];
+    const r = resposta(fala, null, false, 'neutro');
     return { nota, resposta: r, estado: { ...depois, guardada: temCarro && carro.tipo === 'completo' ? null : depois.guardada, ultima: r } };
   }
 
   if (!carro) {
     if (pergunta === null) return { nota: 0 };
     if (estado.ativo) {
-      const r = responderDoCarro(ctx, estado.ativo, pergunta, false);
+      // palavra que não conheço na frase: o carro vai na frente, para o mecânico conferir de qual carro é o número
+      const r = responderDoCarro(ctx, estado.ativo, pergunta, false, p.some((t) => !conhecida(t)));
       return { nota, resposta: r, estado: { ...novo, ultima: r } };
     }
     const fala = estado.pendencia ? estado.pendencia.pergunta : FALAS.semCarro;
@@ -275,6 +316,7 @@ function interpretar(ctx, estado, texto) {
 
   if (carro.tipo === 'ambiguo') {
     if (pergunta === null) return { nota: 0 };
+    if (ambigua) return { nota, ...descartar(estado, pergunta) };
     const r = resposta(FALAS.semCarro, null, true, 'curioso');
     return { nota, resposta: r, estado: { ...novo, ativo: null, pendencia: null, guardada: pergunta, ultima: r } };
   }
@@ -289,6 +331,16 @@ function interpretar(ctx, estado, texto) {
   const r = resposta(carro.fala, null, perguntar, perguntar ? 'curioso' : 'neutro');
   const guardada = carro.esquece ? null : (pergunta ?? estado.guardada);
   return { nota, resposta: r, estado: { ...depois, guardada, ultima: r } };
+}
+
+/** Não sei de qual carro ele fala: apaga o ativo e pergunta; conta como não entendi. */
+function descartar(estado, pergunta) {
+  const primeira = estado.falhas === 0;
+  const r = resposta(primeira ? FALAS.semCarro : FALAS.naoPeguei, null, primeira, 'curioso');
+  return {
+    resposta: r, naoEntendeu: true,
+    estado: { ...estado, ativo: null, guardada: pergunta ?? estado.guardada, falhas: estado.falhas + 1, ultima: r },
+  };
 }
 
 function doPapo(estado, papo, novo) {
@@ -339,9 +391,16 @@ export function criarConversa({ base, anoAtual = new Date().getFullYear() } = {}
 
       let melhor = null;
       let ouvi = '';
+      let ambigua = null;
       for (const texto of lista) {
         const lido = interpretar(ctx, estado, texto);
         if (lido.nota > (melhor?.nota ?? 0)) { melhor = lido; ouvi = texto; }
+        else if (lido.nota === 0 && lido.naoEntendeu) ambigua ??= lido;
+      }
+      melhor ??= ambigua;
+      if (melhor?.naoEntendeu) {
+        estado = melhor.estado;
+        return { entendeu: false, ouvi: '', ...melhor.resposta };
       }
       if (!melhor) {
         const r = naoEntendi(estado);

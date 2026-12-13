@@ -37,6 +37,25 @@ const MARCAS_DE_MOTOR = new Set(['m', 'eme']);
 const ANO_MIN = 1990;
 const ANO_MAX = 2035;
 
+/** Dois dígitos que, depois de uma sigla, são versão AMG ("C 63"), não modelo da base nem ano. */
+const NUMEROS_AMG = new Set(['35', '43', '45', '53', '55', '63', '65']);
+/** Palavras que podem vir junto do nome de carro sem tirar dele o ar de "só o nome" ("classe a 200", "é 300"). */
+const SO_O_NOME = new Set(['classe', 'mercedes', 'amg', 'o', 'os', 'a', 'as', 'um', 'uma', 'e']);
+const ANO_DE_DOIS_DIGITOS = /^(1\d|2\d|3[0-4])$/;
+
+const VANS = new Set('sprinter vito citan metris actros atego accelo axor arocs'.split(' '));
+const OUTROS = new Set(
+  `bmw audi volkswagen vw fiat ford chevrolet toyota honda hyundai renault nissan peugeot citroen jeep porsche volvo ferrari tesla byd
+  gol fusca kombi palio celta onix corolla civic hb hilux saveiro opala`.split(/\s+/),
+);
+
+/** Van, caminhão ou carro de outra marca citado na frase. Quem usa decide se um modelo da base manda mais. */
+export function lerOutroCarro(p) {
+  const van = p.find((t) => VANS.has(t));
+  if (van) return { tipo: 'van', nome: van[0].toUpperCase() + van.slice(1) };
+  return p.some((t) => OUTROS.has(t)) ? { tipo: 'marca' } : null;
+}
+
 const ehNumero3 = (t) => /^\d{3}$/.test(t ?? '');
 
 /** Letras que a palavra `t` representa, ou null se não é letra nem sigla. */
@@ -79,7 +98,7 @@ function lerAnos(p, aceitaDoisDigitos) {
     if (/^\d{4}$/.test(t)) {
       const n = Number(t);
       if (n >= ANO_MIN && n <= ANO_MAX) itens.push({ i, n, quatro: true });
-    } else if (/^\d{2}$/.test(t) && Number(t) >= 10 && Number(t) <= 35 && !NAO_E_ANO.has(p[i + 1])) {
+    } else if (/^\d{2}$/.test(t) && Number(t) >= 10 && Number(t) <= 34 && !NAO_E_ANO.has(p[i + 1])) {
       const n = 2000 + Number(t);
       const anterior = itens[itens.length - 1];
       const par = anterior && !anterior.quatro && anterior.i === i - 1 && (n === anterior.n || n === anterior.n + 1);
@@ -142,12 +161,13 @@ export function lerCarro(entrada, conhecidos, series = []) {
   const apoiosDeAno = new Set(); // posições em que um ano de 2 dígitos é aceito
 
   for (let i = 1; i < p.length; i++) {
-    if (!ehNumero3(p[i])) continue;
+    const amg = NUMEROS_AMG.has(p[i]);
+    if (!ehNumero3(p[i]) && !amg) continue;
     const s = siglaAntes(p, i);
     if (!s) continue;
     if (s.incerto) { incerto = true; ambiguo = true; continue; }
     const numero = p[i];
-    const sufixos = base.filter((b) => b.sigla === s.sigla && b.numero === numero);
+    const sufixos = amg ? [] : base.filter((b) => b.sigla === s.sigla && b.numero === numero);
     let candidato;
     let fimDoModelo = i;
     if (sufixos.length === 0) {
@@ -163,7 +183,10 @@ export function lerCarro(entrada, conhecidos, series = []) {
     }
     apoiosDeAno.add(fimDoModelo + 1);
     apoiosDeAno.add(i + 1);
-    const classe = s.comum && p[s.inicio - 1] !== 'classe' ? comuns : firmes;
+    // um nome comum ("a", "se", "e") sozinho na frase, ou depois de "classe", é nome de carro
+    const resto = [...p.slice(0, s.inicio), ...p.slice(fimDoModelo + 1)];
+    const soONome = resto.every((t) => SO_O_NOME.has(t));
+    const classe = s.comum && p[s.inicio - 1] !== 'classe' && !soONome ? comuns : firmes;
     classe.push(candidato);
   }
 
@@ -184,12 +207,14 @@ export function lerCarro(entrada, conhecidos, series = []) {
     const achadas = new Set();
     for (let fim = 1; fim <= p.length; fim++) {
       const seguinte = p[fim];
-      if (!(seguinte === undefined || /^(19|20)\d\d$/.test(seguinte))) continue;
+      const anoCurto = ANO_DE_DOIS_DIGITOS.test(seguinte ?? '') && !NAO_E_ANO.has(p[fim + 1]);
+      if (!(seguinte === undefined || /^(19|20)\d\d$/.test(seguinte) || anoCurto)) continue;
       const s = siglaAntes(p, fim);
-      if (!s || s.incerto || s.comum) continue;
+      if (!s || s.incerto) continue;
       const depoisDeClasse = p[s.inicio - 1] === 'classe';
-      if (s.sigla.length === 1 && !depoisDeClasse) continue;
+      if ((s.comum || s.sigla.length === 1) && !depoisDeClasse) continue;
       achadas.add(s.sigla);
+      if (anoCurto) apoiosDeAno.add(fim);
     }
     if (achadas.size > 1) ambiguo = true;
     if (achadas.size === 1) {

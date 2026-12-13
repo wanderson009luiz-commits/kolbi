@@ -142,3 +142,22 @@ describe('lerPergunta: fala de oficina', () => {
     });
   }
 });
+
+describe('lerPergunta: rodada 1 (a palavra sozinha é a pergunta)', () => {
+  it.each([
+    ['pneu', 'pneu'], ['pneus', 'pneu'], ['e o pneu', 'pneu'], ['pneu traseiro', 'pneu'], ['pneu dianteiro', 'pneu'],
+    ['roda', 'roda'], ['rodas', 'roda'], ['agora a roda', 'roda'],
+    ['freio', 'freio'], ['freios', 'freio'], ['me fala o freio', 'freio'],
+    ['motor', 'motor'], ['o motor', 'motor'],
+    ['0W-20', 'norma'], ['0w20', 'norma'], ['0w 30', 'norma'], ['5W30', 'norma'], ['zero w vinte', 'norma'],
+  ])('%s', (frase, esperado) => {
+    expect(lerPergunta(palavras(frase))).toBe(esperado);
+  });
+
+  it.each([
+    'pastilha de freio', 'disco de freio', 'freio de mão', 'aro da roda', 'medida do pneu', 'aro 18', 'roda aro 18',
+    'pneu aro 19', 'roda 19', 'vazamento no motor', 'pressão',
+  ])('continua sem-dado: %s', (frase) => {
+    expect(lerPergunta(palavras(frase))).toBe('sem-dado');
+  });
+});

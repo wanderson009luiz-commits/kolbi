@@ -51,6 +51,24 @@ const NAO_E_OLEO_DO_MOTOR = new Set([
 ]);
 const NAO_E_O_TANQUE = lista('limpador lavador esguicho arla ureia adblue expansao radiador agua oleo');
 const ARTIGO = lista('o a os as um uma');
+// Palavras de pedido que podem cercar uma palavra só: "e o pneu", "me fala o freio", "pneu traseiro".
+const PEDIDO = lista('e agora me fala falar diz diga quero saber qual ver mostra mostrar do da dos das no na pra para kolbi ai traseiro traseira dianteiro dianteira');
+const PALAVRA_SOZINHA = { pneu: 'pneu', pneus: 'pneu', roda: 'roda', rodas: 'roda', freio: 'freio', freios: 'freio', motor: 'motor' };
+const PROTOCOLO = lista('akt workshop protocolo teste entrada proximo passo caso causa ultimo anterior');
+
+/** Todas as palavras que este arquivo entende: quem fala "fora" disso está dizendo algo que não conheço. */
+export const VOCABULARIO = new Set([
+  ...QUANTIDADE, ...CALIBRAGEM, ...TORQUE, ...RODA, ...PECAS_DE_TORQUE, ...FLUIDO_DE_FREIO, ...NORMA, ...NORMA_SOZINHA, ...LITROS, ...PNEU,
+  ...ARREFECIMENTO, ...COMBUSTIVEL, ...POTENCIA, ...PEDIDO_DE_MOTOR, ...DEFEITO, ...INTERVALO, ...OUTRA_PECA, ...TECNICO, ...NAO_E_O_TANQUE,
+  ...ARTIGO, ...PEDIDO, ...PROTOCOLO, ...Object.keys(PALAVRA_SOZINHA),
+]);
+
+/** A frase é só uma destas palavras, com artigo, ligação ou pedido em volta: "e o pneu" é a pergunta do pneu. */
+function perguntaDaPalavraSozinha(p) {
+  const restantes = distintas(p.filter((w) => !ARTIGO.has(w) && !PEDIDO.has(w)));
+  return restantes.length === 1 ? (PALAVRA_SOZINHA[restantes[0]] ?? null) : null;
+}
+const distintas = (itens) => [...new Set(itens)];
 
 /** Câmbio automático pelo nome: "7 g", "8 g", "9 g". */
 const ehCambioPorNome = (p) => p.some((w, i) => /^[789]$/.test(w) && p[i + 1] === 'g');
@@ -132,6 +150,8 @@ export function lerPergunta(entrada) {
       if (pedeMotor || tem(POTENCIA) || t.has('combustivel') || tem(COMBUSTIVEL)) {
         return 'motor';
       }
+      const sozinha = perguntaDaPalavraSozinha(p);
+      if (sozinha) return sozinha;
     }
   }
 

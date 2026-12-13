@@ -74,3 +74,16 @@ describe('ofensas', () => {
     expect(limpar('')).toBe('');
   });
 });
+
+describe('lerPapo: rodada 1 (chamar pelo nome e mandar calar)', () => {
+  it.each(['kolbi', 'ei kolbi', 'ô kolbi', 'kolby', 'colbi', 'colby', 'kolb', 'colb', 'kobi', 'cobi', 'kobe', 'ei kolby'])(
+    'chamar: %s é oi', (frase) => {
+      expect(papo(frase)).toMatchObject({ tipo: 'oi', fala: 'Opa! Qual é o carro?' });
+    });
+  it.each(['cala a boca', 'cala boca', 'fica quieto', 'quieto', 'chega', 'kolbi cala a boca'])('calar: %s é parar', (frase) => {
+    expect(papo(frase)).toMatchObject({ tipo: 'parar' });
+  });
+  it('kolbi com pergunta não é papo', () => {
+    expect(papo('kolbi quanto de óleo')).toBeNull();
+  });
+});

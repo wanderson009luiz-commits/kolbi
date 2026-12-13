@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { palavras } from '../../src/cabeca/texto.js';
-import { lerCarro, lerAnoSolto } from '../../src/cabeca/carro.js';
+import { lerCarro, lerAnoSolto, lerOutroCarro } from '../../src/cabeca/carro.js';
 
 const CONHECIDOS = ['A 200', 'A 250', 'C 180', 'C 200', 'C 300', 'CLA 200', 'GLA 200', 'GLA 250', 'GLB 200', 'GLC 220 d', 'GLC 300'];
 const SERIES = ['W205', 'W206', 'X156', 'H247', 'X247', 'W177', 'V177', 'C117', 'C118', 'C178', 'X253', 'C253', 'X254'];
@@ -209,8 +209,6 @@ describe('lerCarro: ambíguo e fraco', () => {
     ['C 200 e GLA 200'],
     ['ele cê 200 2022'],
     ['quanto de óleo do se 200'],
-    ['a 200'],
-    ['se 200'],
   ])('ambíguo: %s', (fala) => {
     expect(ler(fala).ambiguo).toBe(true);
   });
@@ -284,5 +282,67 @@ describe('lerAnoSolto', () => {
     ['', null],
   ])('%s', (fala, esperado) => {
     expect(lerAnoSolto(palavras(fala))).toBe(esperado);
+  });
+});
+
+describe('lerCarro: rodada 1', () => {
+  it.each([
+    ['E 300', null, 'E 300'], ['e 300', null, 'E 300'], ['É 300', null, 'E 300'], ['E300', null, 'E 300'],
+    ['a 200', 'A 200', null], ['A 200', 'A 200', null], ['A200', 'A 200', null], ['se 200', 'C 200', null],
+    ['classe E 300', null, 'E 300'], ['mercedes a 200', 'A 200', null], ['o a 200', 'A 200', null],
+  ])('nome comum sozinho na frase é nome de carro: %s', (fala, modelo, desconhecido) => {
+    expect(ler(fala)).toMatchObject({ modelo, desconhecido, ambiguo: false, fraco: false });
+  });
+
+  it('nome comum com outras palavras continua ambíguo', () => {
+    expect(ler('quanto de óleo do se 200').ambiguo).toBe(true);
+    expect(ler('quanto de óleo do e 300').ambiguo).toBe(true);
+  });
+
+  it.each([
+    ['classe E', 'E'], ['classe E 2020', 'E'], ['classe S', 'S'],
+  ])('classe antes da letra: %s é desconhecido', (fala, desconhecido) => {
+    expect(ler(fala)).toMatchObject({ desconhecido, familia: null, ambiguo: false });
+  });
+
+  it('classe A é família, com ou sem ano', () => {
+    expect(ler('classe A')).toMatchObject({ familia: 'A', ambiguo: false });
+    expect(ler('classe A 2020')).toMatchObject({ familia: 'A', ano: 2020 });
+  });
+
+  it.each([['GLA 22', 'GLA', 2022], ['classe C 22', 'C', 2022], ['GLC 21', 'GLC', 2021], ['GLA 10', 'GLA', 2010], ['GLA 34', 'GLA', 2034]])(
+    'família com ano de dois dígitos: %s', (fala, familia, ano) => {
+      expect(ler(fala)).toMatchObject({ familia, ano });
+    });
+
+  it.each([
+    ['C 63', 'C 63', null], ['C 63 2020', 'C 63', 2020], ['C 43 2019', 'C 43', 2019], ['CLA 45 2020', 'CLA 45', 2020],
+    ['GLA 35', 'GLA 35', null], ['GLC 43 2019', 'GLC 43', 2019], ['A 35 2021', 'A 35', 2021], ['AMG A 35', 'A 35', null],
+    ['E 53', 'E 53', null], ['C 65', 'C 65', null], ['GLE 55', 'GLE 55', null],
+  ])('AMG é modelo fora da base: %s', (fala, desconhecido, ano) => {
+    expect(ler(fala)).toMatchObject({ modelo: null, familia: null, desconhecido, ano, ambiguo: false });
+  });
+
+  it('35 não é mais ano, 34 ainda é', () => {
+    expect(lerAnoSolto(palavras('35'))).toBeNull();
+    expect(lerAnoSolto(palavras('34'))).toBe(2034);
+  });
+
+  it('AMG com outra palavra e sem ano, classe ou amg continua ambíguo', () => {
+    expect(ler('quanto de óleo do a 35').ambiguo).toBe(true);
+  });
+});
+
+describe('lerOutroCarro', () => {
+  it.each([['sprinter', 'Sprinter'], ['sprinter 2020', 'Sprinter'], ['óleo da sprinter', 'Sprinter'], ['actros', 'Actros'], ['vito', 'Vito']])(
+    'van ou caminhão: %s', (fala, nome) => {
+      expect(lerOutroCarro(palavras(fala))).toEqual({ tipo: 'van', nome });
+    });
+  it.each(['gol 2015', 'óleo do gol 2015', 'BMW 320 2020', 'fusca 1970', 'óleo do corolla', 'hb20', 'toyota'])(
+    'outra marca ou modelo: %s', (fala) => {
+      expect(lerOutroCarro(palavras(fala))).toEqual({ tipo: 'marca' });
+    });
+  it.each(['C 200 2022', 'quanto de óleo', 'bicho 2015', ''])('nada: "%s"', (fala) => {
+    expect(lerOutroCarro(palavras(fala))).toBeNull();
   });
 });

@@ -677,3 +677,199 @@ describe('a regra do número (base real)', () => {
     expect(comCartao).toBeGreaterThan(100);
   }, 60_000);
 });
+
+// ---------------------------------------------------------------------------------------------------
+// Rodada 1: as frases exatas do achados-5-rodada-1.md, com a base real.
+describe('rodada 1: frases de oficina com a base real', () => {
+  const real = () => criarConversa({ anoAtual: 2026 });
+  const comAtivo = (frase = 'C 200 2022') => { const c = real(); c.entender([frase]); return c; };
+  const NAO_TEM = (nome) => `${nome} ainda não está na minha base. Confere no WIS.`;
+  const DE_QUAL = 'De qual carro? Fala o modelo e o ano.';
+
+  describe('1. carro errado', () => {
+    it.each(['E 300', 'e 300', 'É 300', 'E300'])('"%s" é E 300, fora da base, e apaga o ativo', (frase) => {
+      const c = comAtivo();
+      const r = c.entender([frase]);
+      expect(r.fala).toBe(NAO_TEM('E 300'));
+      expect(c.carro()).toBeNull();
+      expect(c.entender(['quanto de óleo']).fala).toBe(DE_QUAL);
+    });
+
+    it('frase do brief: "E 300" e depois "quanto de óleo" com GLA 200 2022 ativo', () => {
+      const c = comAtivo('GLA 200 2022');
+      c.entender(['E 300']);
+      expect(c.carro()).toBeNull();
+      expect(c.entender(['quanto de óleo']).fala).toBe(DE_QUAL);
+    });
+
+    it.each(['se 200', 'a 200', 'ele cê 200 2022'])('"%s" nunca deixa o óleo sair do GLA ativo', (frase) => {
+      const c = comAtivo('GLA 200 2022');
+      c.entender([frase]);
+      expect(c.entender(['quanto de óleo']).fala).not.toContain('GLA 200');
+      expect(c.carro()?.versao.modelo).not.toBe('GLA 200');
+    });
+
+    it('frase ambígua sem pendência: apaga o ativo, pergunta o carro e conta como não entendi', () => {
+      const c = comAtivo();
+      const r = c.entender(['C 200 e GLA 200']);
+      expect(r).toMatchObject({ fala: DE_QUAL, perguntar: true, entendeu: false, cartao: null, ouvi: '' });
+      expect(c.carro()).toBeNull();
+      expect(c.entender(['ele cê 200 2022']).fala).toBe('Ainda não peguei. Toca em mim e fala mais perto.');
+      expect(c.entender(['C 200 2022']).entendeu).toBe(true);
+    });
+
+    it('frase ambígua com pendência continua como antes', () => {
+      const c = real();
+      expect(c.entender(['CLA 200 2026']).fala).toContain('Em 2026 tem duas');
+      expect(c.entender(['C 200 e GLA 200']).fala).toBe('Não entendi. C118 ou C178?');
+    });
+
+    it.each([['classe E'], ['classe E 2020']])('"%s"', (frase) => {
+      const c = comAtivo();
+      expect(c.entender([frase]).fala).toBe(NAO_TEM('Classe E'));
+      expect(c.carro()).toBeNull();
+    });
+
+    it.each([['GLA 22', 'GLA 2022'], ['classe C 22', 'classe C 2022'], ['GLC 21', 'GLC 2021']])('"%s" é "%s"', (curta, longa) => {
+      const a = comAtivo(); const b = comAtivo();
+      const { ouvi, ...ra } = a.entender([curta]);
+      const { ouvi: _, ...rb } = b.entender([longa]);
+      expect(ra).toEqual(rb);
+      expect(a.carro()).toEqual(b.carro());
+      expect(ouvi).toBe(curta);
+    });
+
+    it.each([
+      ['C 63', 'C 63'], ['C 63 2020', 'C 63'], ['C 43 2019', 'C 43'], ['CLA 45 2020', 'CLA 45'], ['GLA 35', 'GLA 35'],
+      ['GLC 43 2019', 'GLC 43'], ['A 35 2021', 'A 35'], ['AMG A 35', 'A 35'],
+    ])('AMG "%s"', (frase, nome) => {
+      const c = comAtivo();
+      expect(c.entender([frase]).fala).toBe(NAO_TEM(nome));
+      expect(c.carro()).toBeNull();
+    });
+
+    it.each(['sprinter', 'sprinter 2020', 'óleo da sprinter'])('van "%s"', (frase) => {
+      const c = comAtivo();
+      const r = c.entender([frase]);
+      expect(r).toMatchObject({ fala: NAO_TEM('Sprinter'), perguntar: false, cartao: null });
+      expect(c.carro()).toBeNull();
+    });
+
+    it.each(['gol 2015', 'óleo do gol 2015', 'BMW 320 2020', 'fusca 1970', 'óleo do corolla'])('outra marca "%s"', (frase) => {
+      const c = comAtivo();
+      const r = c.entender([frase]);
+      expect(r).toMatchObject({ fala: 'Esse carro não está na minha base.', perguntar: false, cartao: null });
+      expect(c.carro()).toBeNull();
+    });
+
+    it('um modelo da base na mesma frase continua mandando', () => {
+      const c = real();
+      expect(c.entender(['C 200 2022 da Toyota']).cartao.titulo).toBe('C 200 · 2022 · W206');
+    });
+
+    it('bicho 2015', () => {
+      const c = comAtivo();
+      expect(c.entender(['bicho 2015']).fala).toBe(DE_QUAL);
+      expect(c.carro()).toBeNull();
+    });
+
+    it.each([
+      'pneu aro 19', 'aro 18', 'roda aro 18', 'roda 19', 'são 15 horas', 'faltam 20 minutos', '0W-20', '0w 30', 'zero w vinte',
+    ])('número solto em "%s" não vira ano: o ativo fica', (frase) => {
+      const c = comAtivo();
+      c.entender([frase]);
+      expect(c.carro()).toMatchObject({ ano: 2022 });
+      expect(c.carro().versao.id).toBe('c200-w206');
+    });
+
+    it.each(['0W-20', '0w 30', 'zero w vinte'])('viscosidade "%s" responde a norma do ativo', (frase) => {
+      expect(comAtivo().entender([frase]).cartao.rotulo).toBe('Norma do óleo');
+    });
+
+    it.each(['e 2020', 'e 20', 'a 2020', 'ano 20', 'troca pra 2020', 'não, é 2020', 'quis dizer 2020'])('ano solto "%s"', (frase) => {
+      const c = comAtivo();
+      const r = c.entender([frase]);
+      expect(r.fala.startsWith('C 200, 2020: ')).toBe(true);
+      expect(c.carro().ano).toBe(2020);
+    });
+
+    it.each(['óleo 2019', 'quanto de óleo no 2019'])('pergunta com ano "%s"', (frase) => {
+      const c = comAtivo();
+      expect(c.entender([frase]).fala.startsWith('C 200 2019. Óleo do motor: ')).toBe(true);
+      expect(c.carro().ano).toBe(2019);
+    });
+
+    it('pendência de ano continua aceitando dois dígitos', () => {
+      const c = real();
+      c.entender(['C 200']);
+      expect(c.entender(['22']).cartao.titulo).toBe('C 200 · 2022 · W206');
+    });
+  });
+
+  describe('1h. pergunta com palavra desconhecida', () => {
+    it('palavra fora do vocabulário põe o carro na frente', () => {
+      expect(comAtivo().entender(['quanto de óleo na nave']).fala.startsWith('C 200 2022. Óleo do motor: ')).toBe(true);
+    });
+    it.each(['quanto de óleo vai aí', 'qual óleo eu uso nele', 'me fala o óleo', 'quero saber o tanque', 'kolbi quanto de óleo'])(
+      'frase comum "%s" fica sem o prefixo', (frase) => {
+        const r = comAtivo().entender([frase]);
+        expect(r.cartao).not.toBeNull();
+        expect(r.fala.startsWith('C 200 2022.')).toBe(false);
+      });
+  });
+
+  describe('2. resposta natural à pergunta do Kolbi', () => {
+    it.each(['A 200', 'A200', 'a 200'])('"%s" é A 200', (frase) => {
+      expect(real().entender([frase]).fala).toBe('A 200 de que ano?');
+    });
+    it('classe A pergunta a família', () => {
+      expect(real().entender(['classe A']).fala).toBe('Qual Classe A: 200 ou 250?');
+    });
+    it.each(['é 300', 'é a 300', 'e 300', 'a 300', 'é a trezentos'])('GLC 2021, "%s"', (frase) => {
+      const c = real();
+      expect(c.entender(['GLC 2021']).fala).toBe('Qual GLC: 220 d ou 300?');
+      expect(c.entender([frase]).cartao.titulo.startsWith('GLC 300 · 2021')).toBe(true);
+    });
+    it.each(['diesel', 'a diesel', 'é diesel'])('GLC 2021, "%s" é a 220 d', (frase) => {
+      const c = real();
+      c.entender(['GLC 2021']);
+      expect(c.entender([frase]).cartao.titulo.startsWith('GLC 220 d · 2021')).toBe(true);
+    });
+    it.each(['gasolina', 'a gasolina', 'é a gasolina'])('GLC 2021, "%s" é a 300', (frase) => {
+      const c = real();
+      c.entender(['GLC 2021']);
+      expect(c.entender([frase]).cartao.titulo.startsWith('GLC 300 · 2021')).toBe(true);
+    });
+    it.each(['é 200', 'é a 200', 'é a duzentos'])('classe C 2022, "%s"', (frase) => {
+      const c = real();
+      expect(c.entender(['classe C 2022']).fala).toBe('Qual Classe C: 200 ou 300?');
+      expect(c.entender([frase]).cartao.titulo).toBe('C 200 · 2022 · W206');
+    });
+    it.each(['2022', 'é 2022', 'ano 22'])('classe C, depois "%s": não esquece a família', (frase) => {
+      const c = real();
+      expect(c.entender(['classe C']).fala).toBe('Qual Classe C: 180, 200, 250 ou 300?');
+      expect(c.entender([frase]).fala).toBe('Qual Classe C: 200 ou 300?');
+    });
+    it('classe A, depois um ano com uma só opção: assume o modelo', () => {
+      const c = real();
+      c.entender(['classe A']);
+      expect(c.entender(['2025']).cartao.titulo).toBe('A 200 · 2025 · W177');
+    });
+  });
+
+  describe('3. o que o Kolbi sugere', () => {
+    it.each([['pneu', 'Pressão dos pneus'], ['e o pneu', 'Pressão dos pneus'], ['agora a roda', 'Parafuso da roda'],
+      ['me fala o freio', 'Fluido de freio'], ['pneu traseiro', 'Pressão dos pneus'], ['motor', 'Série e motor']])('"%s"', (frase, rotulo) => {
+      expect(comAtivo().entender([frase]).cartao.rotulo).toBe(rotulo);
+    });
+  });
+
+  describe('4. chamar pelo nome e mandar calar', () => {
+    it.each(['kolbi', 'ei kolbi', 'ô kolbi', 'kolby', 'colbi', 'colby', 'kolb', 'colb', 'kobi', 'cobi', 'kobe'])('"%s" é oi', (frase) => {
+      expect(real().entender([frase])).toMatchObject({ fala: 'Opa! Qual é o carro?', perguntar: true });
+    });
+    it.each(['cala a boca', 'cala boca', 'fica quieto', 'quieto', 'chega'])('"%s" é parar', (frase) => {
+      expect(real().entender([frase])).toMatchObject({ fala: 'Beleza.', perguntar: false });
+    });
+  });
+});

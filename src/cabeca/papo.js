@@ -12,6 +12,11 @@ const OFENSAS = lista(
 const semAcento = (texto) => texto.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const ehOfensa = (palavra) => palavra.includes('*') || OFENSAS.has(palavra) || OFENSAS.has(palavra.replace(/s$/, ''));
 
+/** Como o Chrome escreve "Kolbi" quando ouve o nome. */
+const ESCRITAS_DO_NOME = lista('kolby colbi colby kolb colb kobi cobi kobe');
+const CHAMAR = lista('o ei');
+const CALAR = /^(cala (a )?boca|fica quieto|quieto|chega)$/;
+
 /** @param {string[]} p */
 export function temOfensa(p) {
   return p.some(ehOfensa);
@@ -65,15 +70,19 @@ const SO_PARA_COMPLETAR = lista(
  * @param {string[]} p
  * @returns {{tipo: 'ofensa'|'pessoas'|'interno'|'quem-fez'|'quem-e'|'oficial'|'ajuda'|'oi'|'obrigado'|'tchau'|'marca'|'errado'|'repetir'|'parar', fala: string, expressao: import('../tipos.js').NomeExpressao}|null}
  */
-export function lerPapo(p) {
-  if (p.length === 0) return null;
-  if (temOfensa(p)) return resposta('ofensa');
+export function lerPapo(entrada) {
+  if (entrada.length === 0) return null;
+  if (temOfensa(entrada)) return resposta('ofensa');
+  const p = entrada.map((w) => (ESCRITAS_DO_NOME.has(w) ? 'kolbi' : w));
 
   const t = new Set(p);
   const tem = (conjunto) => p.some((w) => conjunto.has(w));
   const nucleo = p.filter((w) => w !== 'kolbi');
+  // só o nome, com ou sem "ei" ou "ô": é chamar
+  if (p.includes('kolbi') && nucleo.every((w) => CHAMAR.has(w))) return resposta('oi');
   if (nucleo.length === 0) return null;
   const juntas = nucleo.join(' ');
+  if (CALAR.test(juntas)) return resposta('parar');
 
   if (nucleo.some((w) => w === 'repete' || w === 'repita' || w === 'repetir')
     || (nucleo.length <= 3 && juntas.includes('de novo'))

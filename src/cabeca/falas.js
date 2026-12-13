@@ -10,6 +10,7 @@ export const FALAS = {
   quer: 'Quer saber o quê?',
   naoEntendiSemCarro: 'Não entendi. Fala o modelo e o ano, tipo C 200, 2022.',
   naoEntendiComCarro: 'Não entendi. Pergunta de óleo, tanque, pneu, roda, freio ou motor.',
+  outraMarca: 'Esse carro não está na minha base.',
   naoPeguei: 'Ainda não peguei. Toca em mim e fala mais perto.',
 };
 
