@@ -101,11 +101,13 @@ async function falarNoNavegador() {
   mostrarMensagem();
   atualizarBotoes();
   try {
-    const transcricao = await reconhecer();
+    let semInternet = false;
+    const transcricao = await reconhecer({ aoErro: (codigo) => { semInternet = codigo === 'network'; } });
     const p = pontuarFrase(transcricao, frase.termos);
     await salvarResultado(novoResultado(frase, { transcricao }));
     $('pontos').textContent = `${p.acertos} de ${p.total} termos` + (p.perdidos.length ? ` - faltou: ${p.perdidos.join(', ')}` : '');
     $('transcricao').textContent = transcricao ? `O celular entendeu: "${transcricao}"` : 'O celular não entendeu nada.';
+    if (semInternet) mostrarMensagem('Sem internet: toque Repetir.');
   } catch (erro) {
     if (erro.message === 'microfone-bloqueado') mostrarMensagem('Microfone bloqueado. Libere o microfone nas configurações do Chrome.');
     else if (erro.message === 'sem-suporte') mostrarMensagem('Este navegador não tem reconhecimento de voz.');

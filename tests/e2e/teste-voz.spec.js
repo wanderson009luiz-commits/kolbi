@@ -27,6 +27,7 @@ test('erro de rede vale vazio e o teste segue', async ({ page }) => {
   await page.goto('/teste-voz/');
   await page.getByTestId('falar').click();
   await expect(page.getByTestId('pontos')).toContainText('0 de 2 termos');
+  await expect(page.getByTestId('mensagem')).toHaveText('Sem internet: toque Repetir.');
   await page.getByTestId('proxima').click();
   await expect(page.getByTestId('frase-atual')).toContainText('Frase 2 de 20');
 });
