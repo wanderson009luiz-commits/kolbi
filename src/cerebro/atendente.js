@@ -120,6 +120,7 @@ export function criarAtendente({ ouvido, voz, conversa, humor, motor, cartao, le
     if (resposta.perguntar) { solto(escutar(true, true)); return; } // a expressão da resposta tocaria bipe com o microfone aberto
     estado = 'parado';
     humor.mostrar(resposta.expressao);
+    legenda.mostrar(TEXTOS.toquePraFalar, { ms: LEGENDA_AVISO_MS }); // o microfone fechou: o mecânico precisa saber que é pelo toque
   }
 
   async function semEscuta(motivo, meu, peloKolbi) {

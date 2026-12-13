@@ -48,14 +48,16 @@ const UNIDADES_DE_MEDIDA = new Set(
   `libra libras psi bar litro litros ml km quilometro quilometros grau graus nm newton newtons kgf quilo quilos mil reais minuto minutos
   hora horas dia dias volt volts cv cavalos mm milimetros polegadas`.split(/\s+/),
 );
-const TEM_UNIDADE = (p, i) => UNIDADES_DE_MEDIDA.has(p[i + 1]) || (p[i + 1] === 'por' && ['hora', 'minuto'].includes(p[i + 2]));
+export const TEM_UNIDADE = (p, i) => UNIDADES_DE_MEDIDA.has(p[i + 1]) || (p[i + 1] === 'por' && ['hora', 'minuto'].includes(p[i + 2]));
 /** Antes destas palavras, "a 200" ou "e 350" só pode ser nome de carro. */
 const ANTES_DO_MODELO = new Set(['do', 'da', 'dos', 'das', 'no', 'na', 'um', 'uma', 'num', 'numa', 'pro', 'pra', 'classe', 'mercedes']);
 
 const VANS = new Set('sprinter vito citan metris actros atego accelo axor arocs'.split(' '));
 const OUTROS = new Set(
   `bmw audi volkswagen vw fiat ford chevrolet toyota honda hyundai renault nissan peugeot citroen jeep porsche volvo ferrari tesla byd
-  gol fusca kombi palio celta onix corolla civic hb hilux saveiro opala`.split(/\s+/),
+  gol fusca kombi palio celta onix corolla civic hb hilux saveiro opala
+  ducato strada toro argo mobi cronos tracker cruze spin creta hb20 tucson virtus nivus amarok voyage kwid duster sandero logan
+  compass renegade etios yaris corsa`.split(/\s+/),
 );
 
 /** Van, caminhão ou carro de outra marca citado na frase. Quem usa decide se um modelo da base manda mais. */
@@ -101,8 +103,13 @@ function siglaAntes(p, fim) {
 const NAO_E_ANO = new Set(['valvulas', 'valvula', 'v', 'volts', 'volt', 'anos', 'cilindros', 'portas', 'litros', 'mil', 'km', 'cv', 'cavalos', 'polegadas', 'reais']);
 
 /** Lê "ano 22", "21/22", "2022"... Devolve o ano-modelo ou null. */
-function lerAnos(p, aceitaDoisDigitos) {
-  const itens = []; // {i, n, quatro}
+function lerAnos(entrada, aceitaDoisDigitos) {
+  // "20 22" é o ano dito em pedaços: o 20 vira 2022 e o 22 sai (as posições não mudam)
+  const p = [...entrada];
+  for (let i = 0; i < p.length - 1; i++) {
+    if (p[i] === '20' && ANO_DE_DOIS_DIGITOS.test(p[i + 1]) && !NAO_E_ANO.has(p[i + 2])) { p[i] = `20${p[i + 1]}`; p[i + 1] = ''; i++; }
+  }
+  const itens = []; // {i, n, quatro, par}
   p.forEach((t, i) => {
     if (/^\d{4}$/.test(t)) {
       const n = Number(t);
@@ -110,14 +117,16 @@ function lerAnos(p, aceitaDoisDigitos) {
     } else if (/^\d{2}$/.test(t) && Number(t) >= 10 && Number(t) <= 34 && !NAO_E_ANO.has(p[i + 1])) {
       const n = 2000 + Number(t);
       const anterior = itens[itens.length - 1];
-      const par = anterior && !anterior.quatro && anterior.i === i - 1 && (n === anterior.n || n === anterior.n + 1);
-      if (aceitaDoisDigitos(i) || par) itens.push({ i, n, quatro: false });
+      // par: colado no ano anterior, ou separado por "e" ou "barra" ("2021 e 22", "21 barra 22")
+      const perto = anterior && (anterior.i === i - 1 || (anterior.i === i - 2 && ['e', 'barra'].includes(p[i - 1])));
+      const par = perto && (n === anterior.n || n === anterior.n + 1);
+      if (aceitaDoisDigitos(i) || par) itens.push({ i, n, quatro: false, par });
     }
   });
   // com um ano de quatro dígitos na frase, o de dois só vale no par "21/22"
   const temQuatro = itens.some((x) => x.quatro);
   const anos = itens
-    .filter((x) => !temQuatro || x.quatro || itens.some((y) => !y.quatro && Math.abs(y.i - x.i) === 1))
+    .filter((x) => !temQuatro || x.quatro || x.par || itens.some((y) => !y.quatro && Math.abs(y.i - x.i) === 1))
     .map((x) => x.n);
   if (anos.length === 0) return null;
   const maior = Math.max(...anos);
@@ -189,12 +198,18 @@ export function lerCarro(entrada, conhecidos, series = []) {
       candidato = { chave: `${s.sigla} ${numero}`, modelo: null, desconhecido: `${s.sigla} ${numero}` };
     } else {
       const dito = sufixos.find((b) => b.sufixo && (p[i + 1] === b.sufixo || (b.sufixo === 'd' && p[i + 1] === 'diesel')));
+      // "300 d" ou "300 diesel" quando a base não tem esse diesel: é outro carro, não o 300 de gasolina
+      const pedeDiesel = !dito && ['d', 'diesel', 'cdi'].includes(p[i + 1]);
+      if (pedeDiesel) {
+        candidato = { chave: `${s.sigla} ${numero} d`, modelo: null, desconhecido: `${s.sigla} ${numero} d` };
+        fimDoModelo = i + 1;
+      }
       const escolhido = dito ?? (sufixos.length === 1 ? sufixos[0] : null);
       if (dito) fimDoModelo = i + 1;
-      candidato = escolhido
+      candidato ??= escolhido
         ? { chave: escolhido.nome, modelo: escolhido.nome, desconhecido: null }
         : { chave: `${s.sigla} ${numero}`, modelo: null, desconhecido: null };
-      if (!escolhido) ambiguo = true; // dois modelos com o mesmo número e sufixo não dito
+      if (!escolhido && !pedeDiesel) ambiguo = true; // dois modelos com o mesmo número e sufixo não dito
     }
     apoiosDeAno.add(fimDoModelo + 1);
     apoiosDeAno.add(i + 1);

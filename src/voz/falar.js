@@ -26,6 +26,9 @@ export const limiteDaFala = (dito) => {
   return Math.min(30000, Math.max(2500, 110 * (dito.length + 8 * digitos)));
 };
 
+/** Prazo para a voz começar a falar (`onstart`): no Android ela só liga no primeiro uso. O prazo do fim conta depois disso. */
+export const COMECAR_MS = 8000;
+
 const EH_PORTUGUES = /^pt[-_]br$/i;
 
 /**
@@ -37,6 +40,7 @@ export function criarVoz({
   relogio = globalThis, lang = 'pt-BR', tom = 1.4, velocidade = 1.05,
 } = {}) {
   let atual = null; // {encerrar(resultado)}
+  try { sintese?.getVoices?.(); } catch { /* sem lista */ } // no Android a lista só carrega depois do primeiro pedido
 
   // No Chrome do Android a lista de vozes chega tarde: lê na hora de falar.
   function escolherVoz() {
@@ -64,7 +68,7 @@ export function criarVoz({
           if (atual !== controle) return;
           atual = null;
           relogio.clearTimeout(timer);
-          if (enunciado) enunciado.onend = enunciado.onerror = null;
+          if (enunciado) enunciado.onend = enunciado.onerror = enunciado.onstart = null;
           if (cancelarSintese) cancelar();
           resolver(resultado);
         },
@@ -79,7 +83,11 @@ export function criarVoz({
         if (voz) enunciado.voice = voz;
         enunciado.onend = () => controle.encerrar('fim', false);
         enunciado.onerror = () => controle.encerrar('sem-voz', false);
-        timer = relogio.setTimeout(() => controle.encerrar('fim'), limiteDaFala(dito));
+        enunciado.onstart = () => {
+          relogio.clearTimeout(timer);
+          timer = relogio.setTimeout(() => controle.encerrar('fim'), limiteDaFala(dito));
+        };
+        timer = relogio.setTimeout(() => controle.encerrar('sem-voz'), COMECAR_MS);
         sintese.speak(enunciado);
       } catch {
         controle.encerrar('sem-voz');

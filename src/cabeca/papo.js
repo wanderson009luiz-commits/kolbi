@@ -16,6 +16,8 @@ const ehOfensa = (palavra) => palavra.includes('*') || OFENSAS.has(palavra) || O
 const ESCRITAS_DO_NOME = lista('kolby colbi colby kolb colb kobi cobi kobe');
 const CHAMAR = lista('o ei');
 const CALAR = /^(cala (a )?boca|fica quieto|quieto|chega)$/;
+/** A frase inteira é só isto: o mecânico não quer mais nada. */
+const DISPENSA = new Set(['nao', 'so isso', 'ok', 'ta bom', 'beleza', 'nada', 'nao precisa']);
 
 /** @param {string[]} p */
 export function temOfensa(p) {
@@ -82,7 +84,7 @@ export function lerPapo(entrada) {
   if (p.includes('kolbi') && nucleo.every((w) => CHAMAR.has(w))) return resposta('oi');
   if (nucleo.length === 0) return null;
   const juntas = nucleo.join(' ');
-  if (CALAR.test(juntas)) return resposta('parar');
+  if (CALAR.test(juntas) || DISPENSA.has(juntas)) return resposta('parar');
 
   if (nucleo.some((w) => w === 'repete' || w === 'repita' || w === 'repetir')
     || (nucleo.length <= 3 && juntas.includes('de novo'))

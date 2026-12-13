@@ -1,5 +1,5 @@
 import { it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { criarVoz, paraFala, nivelDaFala, limiteDaFala } from '../../src/voz/falar.js';
+import { criarVoz, paraFala, nivelDaFala, limiteDaFala, COMECAR_MS } from '../../src/voz/falar.js';
 
 beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
@@ -83,10 +83,11 @@ it('onerror, speak que lança e sem speechSynthesis: sem-voz, nunca rejeita', as
   expect(criar(sinteseFalsa()).disponivel()).toBe(true);
 });
 
-it('onend que nunca chega: fim em limiteDaFala e cancel', async () => {
+it('onstart sem onend: fim em limiteDaFala contado do onstart e cancel', async () => {
   const s = sinteseFalsa();
   const texto = 'uma fala qualquer';
   const p = criar(s).falar(texto);
+  s.falas[0].onstart(); // o prazo do limite conta do onstart
   await vi.advanceTimersByTimeAsync(limiteDaFala(texto) - 1);
   expect(s.cancel).not.toHaveBeenCalled();
   await vi.advanceTimersByTimeAsync(1);
@@ -105,6 +106,7 @@ it('o limite do timer vem do texto já convertido por paraFala', async () => {
   const s = sinteseFalsa();
   const texto = 'MB 229.71, 229.51 e 229.52, tudo em 2022 e 2023';
   const p = criar(s).falar(texto);
+  s.falas[0].onstart();
   const limite = limiteDaFala(paraFala(texto));
   expect(limite).not.toBe(limiteDaFala(texto));
   await vi.advanceTimersByTimeAsync(limite - 1);
@@ -199,4 +201,58 @@ it('situacao diz se há voz em português, sem português ou nenhuma', () => {
   expect(criar(sinteseFalsa([])).situacao()).toBe('sem português');
   expect(criar(null).situacao()).toBe('nenhuma');
   expect(criarVoz({ sintese: sinteseFalsa(), Fala: undefined }).situacao()).toBe('nenhuma');
+});
+
+// ------------------------------------------------------------------ revisão final (C7)
+
+it('chama getVoices uma vez quando a voz é criada (o Android só carrega a lista assim)', () => {
+  const s = sinteseFalsa();
+  const antes = vi.spyOn(s, 'getVoices');
+  criar(s);
+  expect(antes).toHaveBeenCalledTimes(1);
+});
+
+it('voz que começa 3 s depois e fala 3 s termina em fim, sem corte', async () => {
+  const s = sinteseFalsa();
+  const texto = 'Óleo do motor: seis litros, com filtro';
+  const p = criar(s).falar(texto);
+  await vi.advanceTimersByTimeAsync(3000); // a voz do Android liga no primeiro uso
+  expect(s.cancel).not.toHaveBeenCalled();
+  s.falas[0].onstart();
+  await vi.advanceTimersByTimeAsync(3000);
+  expect(s.cancel).not.toHaveBeenCalled();
+  s.falas[0].onend();
+  expect(await p).toBe('fim');
+});
+
+it('o prazo da fala conta do onstart, não do speak', async () => {
+  const s = sinteseFalsa();
+  const texto = 'uma fala qualquer';
+  const p = criar(s).falar(texto);
+  await vi.advanceTimersByTimeAsync(5000);
+  s.falas[0].onstart();
+  await vi.advanceTimersByTimeAsync(limiteDaFala(texto) - 1);
+  expect(s.cancel).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(await p).toBe('fim');
+  expect(s.cancel).toHaveBeenCalled();
+});
+
+it('nada em 8 s, nem onstart nem onend: sem-voz e cancela', async () => {
+  const s = sinteseFalsa();
+  const p = criar(s).falar('oi');
+  await vi.advanceTimersByTimeAsync(COMECAR_MS - 1);
+  expect(s.cancel).not.toHaveBeenCalled();
+  await vi.advanceTimersByTimeAsync(1);
+  expect(await p).toBe('sem-voz');
+  expect(s.cancel).toHaveBeenCalled();
+});
+
+it('onend sem onstart continua valendo como fim', async () => {
+  const s = sinteseFalsa();
+  const p = criar(s).falar('oi');
+  await vi.advanceTimersByTimeAsync(2000);
+  s.falas[0].onend();
+  expect(await p).toBe('fim');
+  expect(vi.getTimerCount()).toBe(0);
 });

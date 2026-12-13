@@ -74,11 +74,14 @@ test('"óleo do câmbio": o cartão anterior sai e ele manda para o WIS', async 
   await dizer(page, 'C 200 2022');
   await expect(page.getByTestId('cartao')).toBeVisible();
   await ouvindo(page);
+  await segurarFala(page); // a legenda com a resposta só dura enquanto ele fala; depois vem o aviso de toque
   await dizer(page, 'óleo do câmbio');
   await expect(page.getByTestId('cartao')).toBeHidden();
   await expect.poll(() => falas(page)).toHaveLength(3);
   expect((await falas(page))[2]).toBe(paraFala('Isso eu não tenho confirmado. Confere no WIS.')); // a voz soletra W I S
   await expect(page.getByTestId('legenda')).toHaveText('Isso eu não tenho confirmado. Confere no WIS.');
+  await soltarFala(page);
+  await expect(page.getByTestId('legenda')).toHaveText('Toque em mim para falar.');
   expect(erros).toEqual([]);
 });
 
@@ -255,4 +258,18 @@ test('sem reconhecimento de voz: fala e escreve o motivo', async ({ page }) => {
   await page.getByTestId('acordar').click();
   await expect.poll(() => falas(page)).toEqual([SAUDACAO, 'Esse navegador não escuta. Me abre no Chrome.']);
   expect(erros).toEqual([]);
+});
+
+test.describe('Firefox', () => {
+  test.use({ userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:162.0) Gecko/20100101 Firefox/162.0' });
+  test('depois da saudação a legenda manda abrir no Chrome e a fala sai', async ({ page }) => {
+    const erros = coletarErros(page);
+    await instalarVoz(page);
+    await page.goto('/?parado=1');
+    await page.getByTestId('acordar').click();
+    await expect(page.getByTestId('legenda')).toHaveText('Esse navegador não escuta. Me abre no Chrome.');
+    await expect.poll(() => falas(page)).toEqual([SAUDACAO, 'Esse navegador não escuta. Me abre no Chrome.']);
+    expect(await escutas(page)).toBe(0);
+    expect(erros).toEqual([]);
+  });
 });

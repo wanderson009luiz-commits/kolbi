@@ -1,8 +1,8 @@
 // A conversa: junta o carro, a pergunta e o papo com a base. Funções puras sobre um estado pequeno;
 // só `entender` guarda o estado novo. Nenhum número técnico nasce aqui: quem fala é o dado da base.
 import { palavras } from './texto.js';
-import { lerCarro, lerAnoSolto, lerOutroCarro } from './carro.js';
-import { lerPergunta, VOCABULARIO } from './perguntas.js';
+import { lerCarro, lerAnoSolto, lerOutroCarro, TEM_UNIDADE } from './carro.js';
+import { lerPergunta, VOCABULARIO, PALAVRAS_DE_APERTO } from './perguntas.js';
 import { lerPapo, temOfensa } from './papo.js';
 import { criarConsulta } from '../base/consulta.js';
 import {
@@ -16,7 +16,10 @@ import {
  * Pendência: `ano` (candidatas do mesmo escopo), `modelo` (opcoes entre as candidatas; `null` = qualquer modelo, só o ano dito)
  * ou `versao` (opcoes = duas versões do mesmo modelo e ano).
  */
-const ESTADO_INICIAL = { ativo: null, pendencia: null, guardada: null, falhas: 0, ultima: null };
+const ESTADO_INICIAL = { ativo: null, pendencia: null, guardada: null, falhas: 0, ultima: null, ultimoEm: null, velho: false };
+
+/** Sem frase entendida por este tempo, o Kolbi já não confia no carro ativo: a resposta seguinte diz de qual carro é. */
+export const LEMBRAR_MS = 300000;
 
 const IMEDIATAS = new Set(['torque-motor', 'protocolo', 'sem-dado']);
 
@@ -203,6 +206,30 @@ function lerAnoDaFrase(p, c) {
   return curto !== null && soltas.every((t) => LIGACAO.has(t)) ? curto : null;
 }
 
+// Com um carro ativo, uma frase que cita outro carro só pelo número ou pelo motor ("óleo na 250", "óleo do diesel")
+// não pode ser respondida com o ativo.
+const ANTES_DE_CARRO = lista('do da dos das no na nos nas num numa pro pra motor m');
+const FRASE_CORTADA = lista('do da dos das no na nos nas num numa pro pra');
+const ehNorma = (p, i) => /^(22[689]|331)$/.test(p[i])
+  && (/^\d{1,2}$/.test(p[i + 1] ?? '') || (p[i + 1] === 'ponto' && /^\d{1,2}$/.test(p[i + 2] ?? '')));
+const numerosDe = (v) => [numeroDo(v.modelo), v.serie.slice(1), v.motor.replace(/\D/g, '')];
+
+function deOutroCarro(ctx, versao, p) {
+  const meus = numerosDe(versao);
+  if (FRASE_CORTADA.has(p.at(-1)) && lerPergunta(p) !== null) return true;
+  const antesDe = (i) => ANTES_DE_CARRO.has(p[i - 1]);
+  if (p.some((t, i) => t === 'diesel' && antesDe(i)) && !versao.modelo.endsWith(' d')) return true;
+  const temNumero = p.some(ehNumero3);
+  if (!temNumero && p.some((t, i) => t === 'amg' && antesDe(i)) && !/amg/i.test(versao.modelo)) return true;
+  const deAperto = p.some((t) => PALAVRAS_DE_APERTO.has(t));
+  return p.some((t, i) => {
+    if (!ehNumero3(t) || TEM_UNIDADE(p, i) || ehNorma(p, i) || meus.includes(t)) return false;
+    const daBase = ctx.todas.some((v) => numerosDe(v).includes(t));
+    if (daBase) return p[i - 1] !== 'a';
+    return antesDe(i) && !deAperto;
+  });
+}
+
 /**
  * O que a frase faz com o carro. `nota` é a parte do carro na nota da alternativa; `agora` diz que o carro foi dito ou completado agora.
  * @returns {{tipo: string, nota: number, agora: boolean}|null} null = a frase não fala de carro
@@ -212,7 +239,8 @@ function lerDoCarro(ctx, estado, p, c) {
 
   if (pendencia) {
     const r = pelaPendencia(ctx, pendencia, p, c);
-    if (r) return { ...r, nota: 4, agora: true };
+    // a pendência dá "fora" e a frase traz modelo e ano: vale a frase nova ("GLA 2019" e depois "GLA 200 2021")
+    if (r && !(r.tipo === 'fora' && c.modelo && c.ano !== null)) return { ...r, nota: 4, agora: true };
   }
 
   const m = mencaoDe(ctx, c, p);
@@ -227,6 +255,8 @@ function lerDoCarro(ctx, estado, p, c) {
     }
     return { ...resolver(ctx, m.escopo, m.candidatas, ano), nota, agora: true };
   }
+
+  if (ativo && deOutroCarro(ctx, ativo.versao, p)) return { tipo: 'ambiguo', nota: 0, agora: false };
 
   // só o ano ("e 2020?")
   const solto = lerAnoDaFrase(p, c);
@@ -311,7 +341,7 @@ function interpretar(ctx, estado, texto) {
     if (pergunta === null) return { nota: 0 };
     if (estado.ativo) {
       // palavra que não conheço na frase: o carro vai na frente, para o mecânico conferir de qual carro é o número
-      const r = responderDoCarro(ctx, estado.ativo, pergunta, false, p.some((t) => !conhecida(t)));
+      const r = responderDoCarro(ctx, estado.ativo, pergunta, false, estado.velho || p.some((t) => !conhecida(t)));
       return { nota, resposta: r, estado: { ...novo, ultima: r } };
     }
     const fala = estado.pendencia ? estado.pendencia.pergunta : FALAS.semCarro;
@@ -328,7 +358,7 @@ function interpretar(ctx, estado, texto) {
 
   const depois = aplicarCarro(novo, carro);
   if (carro.tipo === 'completo') {
-    const r = responderDoCarro(ctx, carro, pergunta ?? estado.guardada, carro.agora);
+    const r = responderDoCarro(ctx, carro, pergunta ?? estado.guardada, carro.agora, carro.agora || estado.velho);
     return { nota, resposta: r, estado: { ...depois, guardada: null, ultima: r } };
   }
   // pergunta (o Kolbi quer saber mais) ou fora (a base não tem): a pergunta do mecânico espera
@@ -375,7 +405,7 @@ function naoEntendi(estado) {
 /**
  * @param {{base?: import('../tipos.js').Base, anoAtual?: number}} [opcoes]
  */
-export function criarConversa({ base, anoAtual = new Date().getFullYear() } = {}) {
+export function criarConversa({ base, anoAtual = new Date().getFullYear(), agora = () => Date.now() } = {}) {
   const ctx = criarContexto({ base, anoAtual });
   let estado = ESTADO_INICIAL;
 
@@ -390,21 +420,39 @@ export function criarConversa({ base, anoAtual = new Date().getFullYear() } = {}
       if (lista.length > 0 && temOfensa(palavras(lista[0]))) {
         const papo = lerPapo(palavras(lista[0]));
         const r = resposta(papo.fala, null, false, papo.expressao);
-        estado = { ...estado, falhas: 0, ultima: r };
+        estado = { ...estado, falhas: 0, ultima: r, ultimoEm: agora() };
         return { entendeu: true, ouvi: lista[0], ...r };
       }
+
+      // passou muito tempo sem frase entendida: o carro ativo vai na frente da resposta e as falhas recomeçam
+      const velho = estado.ultimoEm !== null && agora() - estado.ultimoEm >= LEMBRAR_MS;
+      if (velho) estado = { ...estado, falhas: 0 };
+      const antes = { ...estado, velho };
+      const guardar = (novo) => { estado = { ...novo, velho: false, ultimoEm: agora() }; };
 
       let melhor = null;
       let ouvi = '';
       let ambigua = null;
-      for (const texto of lista) {
-        const lido = interpretar(ctx, estado, texto);
+      // A primeira alternativa que diz um modelo (da base ou não) fixa o carro; as de baixo só completam o mesmo modelo.
+      // Se a de cima é ambígua, as de baixo só valem se disserem o modelo. (Família sem modelo em cima não fixa nada:
+      // o teste "carro completo vence modelo sem ano, que vence família" manda a de baixo valer.)
+      let nomeado = null;
+      let duvidosa = false;
+      for (const [i, texto] of lista.entries()) {
+        const p = palavras(texto);
+        const dito = lerCarro(p, ctx.modelos, ctx.series);
+        const nome = dito.modelo ?? (dito.familia ? null : dito.desconhecido);
+        if (nome && nomeado && nome !== nomeado) continue;
+        if (!nome && duvidosa) continue;
+        if (i === 0 && lerDoCarro(ctx, antes, p, dito)?.tipo === 'ambiguo') duvidosa = true;
+        nomeado ??= nome;
+        const lido = interpretar(ctx, antes, texto);
         if (lido.nota > (melhor?.nota ?? 0)) { melhor = lido; ouvi = texto; }
         else if (lido.nota === 0 && lido.naoEntendeu) ambigua ??= lido;
       }
       melhor ??= ambigua;
       if (melhor?.naoEntendeu) {
-        estado = melhor.estado;
+        estado = { ...melhor.estado, velho: false };
         return { entendeu: false, ouvi: '', ...melhor.resposta };
       }
       if (!melhor) {
@@ -412,7 +460,7 @@ export function criarConversa({ base, anoAtual = new Date().getFullYear() } = {}
         estado = { ...estado, falhas: estado.falhas + 1 };
         return r;
       }
-      estado = melhor.estado;
+      guardar(melhor.estado);
       return { entendeu: true, ouvi, ...melhor.resposta };
     },
 

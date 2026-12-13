@@ -3,7 +3,12 @@
 export const MAXIMO_MS = 12000; // sem nenhum resultado depois que o microfone abriu
 export const ASSENTAR_MS = 1500; // depois do último resultado, se o navegador não encerrar sozinho
 export const SILENCIO_MS = 4000; // depois de um resultado parcial, se nada mais chegar nem o onend
+export const TOTAL_MS = 25000; // teto da escuta inteira, mesmo com parciais chegando (rádio ligado)
+export const REPETIR_MS = 300; // audio-capture antes do onstart: tenta mais uma vez depois deste prazo
 export const PERMISSAO_MS = 60000; // sem o onstart: o pedido de permissão não pode travar para sempre
+
+// O Firefox tem o objeto de reconhecimento, mas não devolve texto: lá o Kolbi manda abrir no Chrome.
+const SEM_RECONHECIMENTO = /Firefox|FxiOS/;
 
 const MOTIVOS = {
   network: 'sem-internet',
@@ -25,12 +30,12 @@ function alternativasDe(resultado) {
 }
 
 /**
- * @param {{Construtor?: (new () => any)|null, relogio?: {setTimeout: Function, clearTimeout: Function}, lang?: string}} [opcoes]
+ * @param {{Construtor?: (new () => any)|null, relogio?: {setTimeout: Function, clearTimeout: Function}, lang?: string, userAgent?: string}} [opcoes]
  *   `Construtor: null` = sem suporte; ausente = o do navegador.
  * @returns {{ouvir(ganchos?: {aoComecar?: () => void, aoParcial?: (texto: string) => void}): Promise<import('../tipos.js').Escuta>,
  *   cancelar(): void, ouvindo(): boolean}}
  */
-export function criarOuvido({ Construtor, relogio = globalThis, lang = 'pt-BR' } = {}) {
+export function criarOuvido({ Construtor, relogio = globalThis, lang = 'pt-BR', userAgent = globalThis.navigator?.userAgent ?? '' } = {}) {
   let atual = null; // {encerrar(resposta)} da escuta aberta
 
   const construtor = () => (Construtor !== undefined ? Construtor
@@ -38,18 +43,25 @@ export function criarOuvido({ Construtor, relogio = globalThis, lang = 'pt-BR' }
 
   function ouvir({ aoComecar, aoParcial } = {}) {
     atual?.encerrar({ ok: false, motivo: 'cancelado' });
-    const Reconhecedor = construtor();
+    const Reconhecedor = SEM_RECONHECIMENTO.test(userAgent) ? null : construtor();
     if (!Reconhecedor) return Promise.resolve({ ok: false, motivo: 'sem-suporte' });
 
     return new Promise((resolver) => {
       let reconhecedor;
       let ultimo = null; // alternativas do último resultado
       let terminou = false;
+      let comecou = false;
+      let tentativa = 0;
       let tPermissao = null;
       let tMaximo = null;
       let tAssentar = null;
+      let tTotal = null;
+      let tRepetir = null;
 
-      const parar = () => { relogio.clearTimeout(tPermissao); relogio.clearTimeout(tMaximo); relogio.clearTimeout(tAssentar); };
+      const parar = () => {
+        for (const t of [tPermissao, tMaximo, tAssentar, tTotal, tRepetir]) relogio.clearTimeout(t);
+      };
+      const soltar = (r) => { if (r) r.onstart = r.onresult = r.onerror = r.onend = null; };
       const abortar = () => { try { reconhecedor?.abort(); } catch { /* já parou */ } };
 
       function encerrar(resposta, jaParou = false) {
@@ -58,7 +70,7 @@ export function criarOuvido({ Construtor, relogio = globalThis, lang = 'pt-BR' }
         parar();
         if (atual === controle) atual = null;
         if (reconhecedor) {
-          reconhecedor.onstart = reconhecedor.onresult = reconhecedor.onerror = reconhecedor.onend = null;
+          soltar(reconhecedor);
           if (!jaParou) abortar();
         }
         resolver(resposta);
@@ -66,16 +78,18 @@ export function criarOuvido({ Construtor, relogio = globalThis, lang = 'pt-BR' }
       const controle = { encerrar };
       const comResultado = (motivo) => (ultimo ? { ok: true, alternativas: ultimo } : { ok: false, motivo });
 
-      try {
+      function abrir() {
         reconhecedor = new Reconhecedor();
         reconhecedor.lang = lang;
         reconhecedor.continuous = false;
         reconhecedor.interimResults = true;
         reconhecedor.maxAlternatives = 5;
         reconhecedor.onstart = () => {
+          comecou = true;
           relogio.clearTimeout(tPermissao);
           relogio.clearTimeout(tMaximo);
           tMaximo = relogio.setTimeout(() => encerrar(comResultado('vazio')), MAXIMO_MS);
+          tTotal = relogio.setTimeout(() => encerrar(comResultado('vazio')), TOTAL_MS);
           aoComecar?.();
         };
         reconhecedor.onresult = (evento) => {
@@ -92,11 +106,28 @@ export function criarOuvido({ Construtor, relogio = globalThis, lang = 'pt-BR' }
           tAssentar = relogio.setTimeout(() => encerrar(comResultado('vazio')), ultimoResultado.isFinal ? ASSENTAR_MS : SILENCIO_MS);
           aoParcial?.(alternativas[0]);
         };
-        reconhecedor.onerror = (evento) => encerrar(comResultado(MOTIVOS[evento?.error] ?? 'erro'), true);
+        reconhecedor.onerror = (evento) => {
+          if (evento?.error === 'audio-capture' && !comecou && tentativa === 0) { repetir(); return; }
+          encerrar(comResultado(MOTIVOS[evento?.error] ?? 'erro'), true);
+        };
         reconhecedor.onend = () => encerrar(comResultado('vazio'), true);
+        reconhecedor.start();
+      }
+
+      /** O microfone falhou antes de abrir: uma segunda tentativa, na mesma promessa. */
+      function repetir() {
+        tentativa++;
+        soltar(reconhecedor);
+        tRepetir = relogio.setTimeout(() => {
+          if (terminou) return;
+          try { abrir(); } catch { encerrar({ ok: false, motivo: 'erro' }); }
+        }, REPETIR_MS);
+      }
+
+      try {
         atual = controle;
         tPermissao = relogio.setTimeout(() => encerrar({ ok: false, motivo: 'erro' }), PERMISSAO_MS);
-        reconhecedor.start();
+        abrir();
       } catch {
         encerrar({ ok: false, motivo: 'erro' });
       }

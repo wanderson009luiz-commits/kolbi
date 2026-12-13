@@ -10,10 +10,14 @@ const RODA = lista('roda rodas');
 const PECAS_DE_TORQUE = lista(
   'cubo cabecote biela bujao vela velas carter coletor volante virabrequim comando tampa cardan eixo mancal polia filtro injetor',
 );
+// Peças ao redor da roda: o torque delas não é o do parafuso da roda.
+const PECAS_DA_RODA = lista('pinca pincas semieixo manga bandeja pivo terminal barra suspensao homocinetica');
 const FLUIDO_DE_FREIO = lista('fluido oleo dot');
 const NORMA = lista('sae grau aprovacao mb homologado sintetico mineral semissintetico qual que quais usa usar posso coloca colocar recomendado indicado leva tipo codigo nome marca');
 // Falar disso, mesmo sem a palavra "óleo", já é pergunta de norma.
-const NORMA_SOZINHA = lista('norma normas viscosidade especificacao');
+const NORMA_SOZINHA = lista('norma normas viscosidade');
+// "especificação" só é norma de óleo quando a frase fala de óleo (ou de nada mais): a do pneu ou da roda a base não tem.
+const ESPECIFICACAO = lista('especificacao');
 const LITROS = lista('litro litros');
 const PNEU = lista('pneu pneus');
 const ARREFECIMENTO = lista('radiador aditivo arrefecimento anticongelante coolant');
@@ -56,9 +60,12 @@ const PEDIDO = lista('e agora me fala falar diz diga quero saber qual ver mostra
 const PALAVRA_SOZINHA = { pneu: 'pneu', pneus: 'pneu', roda: 'roda', rodas: 'roda', freio: 'freio', freios: 'freio', motor: 'motor' };
 const PROTOCOLO = lista('akt workshop protocolo teste entrada proximo passo caso causa ultimo anterior');
 
+/** Palavras de aperto e de roda: com elas, um número solto é medida de torque, não nome de carro. */
+export const PALAVRAS_DE_APERTO = new Set([...TORQUE, ...RODA]);
+
 /** Todas as palavras que este arquivo entende: quem fala "fora" disso está dizendo algo que não conheço. */
 export const VOCABULARIO = new Set([
-  ...QUANTIDADE, ...CALIBRAGEM, ...TORQUE, ...RODA, ...PECAS_DE_TORQUE, ...FLUIDO_DE_FREIO, ...NORMA, ...NORMA_SOZINHA, ...LITROS, ...PNEU,
+  ...QUANTIDADE, ...CALIBRAGEM, ...TORQUE, ...RODA, ...PECAS_DE_TORQUE, ...FLUIDO_DE_FREIO, ...NORMA, ...NORMA_SOZINHA, ...ESPECIFICACAO, ...LITROS, ...PNEU,
   ...ARREFECIMENTO, ...COMBUSTIVEL, ...POTENCIA, ...PEDIDO_DE_MOTOR, ...DEFEITO, ...INTERVALO, ...OUTRA_PECA, ...TECNICO, ...NAO_E_O_TANQUE,
   ...ARTIGO, ...PEDIDO, ...PROTOCOLO, ...Object.keys(PALAVRA_SOZINHA),
 ]);
@@ -75,7 +82,8 @@ const ehCambioPorNome = (p) => p.some((w, i) => /^[789]$/.test(w) && p[i + 1] ==
 
 /** "com o filtro", "trocar o filtro": filtro que vem na troca de óleo não é outra peça. */
 function semFiltroDaTroca(p) {
-  if (!p.includes('oleo') || !p.some((w) => QUANTIDADE.has(w))) return p;
+  const falaDeOleo = p.includes('oleo') || p.some((w, i) => w === 'no' && p[i + 1] === 'motor');
+  if (!falaDeOleo || !p.some((w) => QUANTIDADE.has(w))) return p;
   return p.filter((w, i) => {
     if (w !== 'filtro') return true;
     const antes = ARTIGO.has(p[i - 1]) ? p[i - 2] : p[i - 1];
@@ -113,7 +121,9 @@ export function lerPergunta(entrada) {
   if (tem(INTERVALO) || tem(DEFEITO) || (t.has('pressao') && !pressaoDePneu)) return tecnico || t.has('pressao') ? 'sem-dado' : null;
 
   if (tem(TORQUE) && !t.has('conversor')) {
-    return t.has('roda') || t.has('rodas') ? (tem(PECAS_DE_TORQUE) ? 'torque-motor' : 'roda') : 'torque-motor';
+    if (!(t.has('roda') || t.has('rodas'))) return 'torque-motor';
+    if (tem(PECAS_DE_TORQUE)) return 'torque-motor';
+    return tem(PECAS_DA_RODA) || p.some((w) => w !== 'aro' && OUTRA_PECA.has(w)) ? 'sem-dado' : 'roda';
   }
 
   const outraPeca = tem(OUTRA_PECA);
@@ -126,7 +136,7 @@ export function lerPergunta(entrada) {
 
     const litrosNoMotor = tem(LITROS) && p.some((w, i) => w === 'no' && p[i + 1] === 'motor');
     const falaDeOleo = t.has('oleo') || t.has('carter') || litrosNoMotor;
-    const pedeNorma = tem(NORMA_SOZINHA) || temPadraoDeViscosidade(p) || temNumeroDeNormaMB(p);
+    const pedeNorma = tem(NORMA_SOZINHA) || (tem(ESPECIFICACAO) && (falaDeOleo || !tecnico)) || temPadraoDeViscosidade(p) || temNumeroDeNormaMB(p);
     if (!freio && (falaDeOleo || pedeNorma)) {
       if (tem(NAO_E_OLEO_DO_MOTOR) || ehCambioPorNome(p)) semDado = true;
       else if (falaDeOleo && tem(QUANTIDADE)) campos.add('oleo');

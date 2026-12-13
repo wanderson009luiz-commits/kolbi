@@ -484,3 +484,27 @@ it('acordar não vira rejeição: uma exceção volta a parado e neutro', async 
   expect(m.atendente.estado()).toBe('parado');
   expect(m.humor.atual()).toBe('neutro');
 });
+
+// ------------------------------------------------------------------ depois da resposta
+
+it('resposta que não reabre a escuta: a legenda diz "Toque em mim para falar." por 6 s', async () => {
+  const m = montar();
+  await m.ate();
+  await m.dizerOuvido(['óleo']);
+  await m.tempo(PENSAR_MS);
+  m.voz.terminar();
+  await m.tempo(0);
+  expect(m.atendente.estado()).toBe('parado');
+  expect(m.legenda.texto).toBe('Toque em mim para falar.');
+  expect(m.legenda.ms).toBe(6000);
+});
+
+it('resposta que reabre a escuta (pergunta) não mostra o aviso de toque', async () => {
+  const m = montar({ resp: resposta({ perguntar: true }) });
+  await m.ate();
+  await m.dizerOuvido(['óleo']);
+  await m.tempo(PENSAR_MS);
+  m.voz.terminar();
+  await m.tempo(0);
+  expect(m.legenda.texto).not.toBe('Toque em mim para falar.');
+});

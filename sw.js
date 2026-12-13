@@ -45,11 +45,26 @@ self.addEventListener('install', (evento) => {
   );
 });
 
+// A 0.1.0 aberta no aparelho não tem a recarga automática: quem vem dela é recarregado daqui, uma vez.
+const SEM_RECARGA_PROPRIA = 'kolbi-0.1.0';
+
+// O Chrome só deixa navegar as janelas depois que a ativação termina: por isso o prazo, fora do waitUntil.
+const DEPOIS_DE_ATIVAR_MS = 300;
+
+function recarregarJanelas() {
+  return self.clients.matchAll({ type: 'window' })
+    .then((janelas) => Promise.all(janelas.map((j) => j.navigate(j.url).catch(() => {}))))
+    .catch(() => {});
+}
+
 self.addEventListener('activate', (evento) => {
   evento.waitUntil(
-    caches.keys()
-      .then((nomes) => Promise.all(nomes.filter((n) => n.startsWith('kolbi-') && n !== CACHE).map((n) => caches.delete(n))))
-      .then(() => self.clients.claim()),
+    caches.keys().then((nomes) => {
+      const veioDaSemRecarga = nomes.includes(SEM_RECARGA_PROPRIA);
+      return Promise.all(nomes.filter((n) => n.startsWith('kolbi-') && n !== CACHE).map((n) => caches.delete(n)))
+        .then(() => self.clients.claim())
+        .then(() => { if (veioDaSemRecarga) setTimeout(recarregarJanelas, DEPOIS_DE_ATIVAR_MS); });
+    }),
   );
 });
 

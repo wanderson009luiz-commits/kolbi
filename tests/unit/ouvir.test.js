@@ -1,5 +1,5 @@
 import { it, describe, expect, vi, beforeEach, afterEach } from 'vitest';
-import { criarOuvido, MAXIMO_MS, ASSENTAR_MS, PERMISSAO_MS, SILENCIO_MS } from '../../src/voz/ouvir.js';
+import { criarOuvido, MAXIMO_MS, ASSENTAR_MS, PERMISSAO_MS, SILENCIO_MS, TOTAL_MS, REPETIR_MS } from '../../src/voz/ouvir.js';
 
 beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
@@ -259,5 +259,102 @@ describe('nenhum timer sobra depois de responder', () => {
     await a;
     instancias[1].onstart(); instancias[1].onresult(final('oi')); instancias[1].onend();
     await b; expect(vi.getTimerCount()).toBe(0);
+  });
+});
+
+// ------------------------------------------------------------------ revisão final
+
+describe('Firefox responde sem-suporte, sem criar o reconhecedor', () => {
+  const FIREFOX = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64; rv:162.0) Gecko/20100101 Firefox/162.0';
+  const FIREFOX_IOS = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) FxiOS/162.0 Mobile/15E148 Safari/605.1.15';
+  const CHROME_ANDROID = 'Mozilla/5.0 (Linux; Android 14; SM-A546B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36';
+
+  it.each([['Firefox', FIREFOX], ['Firefox no iOS', FIREFOX_IOS]])('%s', async (_, userAgent) => {
+    const f = fabrica();
+    const ouvido = criarOuvido({ Construtor: f.Falso, userAgent });
+    expect(await ouvido.ouvir({})).toEqual({ ok: false, motivo: 'sem-suporte' });
+    expect(f.instancias).toHaveLength(0);
+    expect(ouvido.ouvindo()).toBe(false);
+  });
+
+  it('Chrome do Android escuta normalmente', () => {
+    const f = fabrica();
+    criarOuvido({ Construtor: f.Falso, userAgent: CHROME_ANDROID }).ouvir({});
+    expect(f.instancias).toHaveLength(1);
+    expect(f.ultima().start).toHaveBeenCalledTimes(1);
+  });
+});
+
+it('teto total de 25 s: com parciais chegando sem parar, entrega o último resultado', async () => {
+  const { ouvido, ultima } = preparar();
+  const p = ouvido.ouvir({});
+  ultima().onstart();
+  let resolvida = false;
+  p.then(() => { resolvida = true; });
+  for (let t = 0; t < TOTAL_MS - 2000; t += 2000) { // um parcial a cada 2 s: o prazo de silêncio nunca vence
+    ultima().onresult(parcial(`fala ${t}`));
+    await vi.advanceTimersByTimeAsync(2000);
+  }
+  expect(resolvida).toBe(false);
+  await vi.advanceTimersByTimeAsync(TOTAL_MS);
+  const r = await p;
+  expect(r.ok).toBe(true);
+  expect(r.alternativas[0]).toMatch(/^fala /);
+  expect(ouvido.ouvindo()).toBe(false);
+});
+
+describe('audio-capture antes do onstart tenta de novo uma vez', () => {
+  it('depois de 300 ms abre outro reconhecedor na mesma promessa; a segunda falha vale sem-microfone', async () => {
+    const { ouvido, instancias, ultima } = preparar();
+    expect(REPETIR_MS).toBe(300);
+    const p = ouvido.ouvir({});
+    ultima().onerror({ error: 'audio-capture' });
+    expect(instancias).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(REPETIR_MS - 1);
+    expect(instancias).toHaveLength(1);
+    expect(ouvido.ouvindo()).toBe(true);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(instancias).toHaveLength(2);
+    expect(ultima().start).toHaveBeenCalledTimes(1);
+    ultima().onerror({ error: 'audio-capture' });
+    expect(await p).toEqual({ ok: false, motivo: 'sem-microfone' });
+    expect(instancias).toHaveLength(2);
+  });
+
+  it('a segunda tentativa que dá certo entrega o resultado', async () => {
+    const { ouvido, instancias, ultima } = preparar();
+    const p = ouvido.ouvir({});
+    ultima().onerror({ error: 'audio-capture' });
+    await vi.advanceTimersByTimeAsync(REPETIR_MS);
+    ultima().onstart();
+    ultima().onresult(final('c 200'));
+    ultima().onend();
+    expect(await p).toEqual({ ok: true, alternativas: ['c 200'] });
+    expect(instancias).toHaveLength(2);
+  });
+
+  it('cancelar() no intervalo funciona e não abre outro', async () => {
+    const { ouvido, instancias, ultima } = preparar();
+    const p = ouvido.ouvir({});
+    ultima().onerror({ error: 'audio-capture' });
+    ouvido.cancelar();
+    expect(await p).toEqual({ ok: false, motivo: 'cancelado' });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(instancias).toHaveLength(1);
+    expect(ouvido.ouvindo()).toBe(false);
+  });
+
+  it('o primeiro reconhecedor velho não fala mais nada depois da troca', async () => {
+    const { ouvido, instancias, ultima } = preparar();
+    const p = ouvido.ouvir({});
+    const velho = ultima();
+    velho.onerror({ error: 'audio-capture' });
+    expect(velho.onend).toBeNull();
+    await vi.advanceTimersByTimeAsync(REPETIR_MS);
+    ultima().onstart();
+    ultima().onresult(final('oi'));
+    ultima().onend();
+    expect((await p).ok).toBe(true);
+    expect(instancias).toHaveLength(2);
   });
 });
