@@ -4,7 +4,7 @@ import { defineConfig } from '@playwright/test';
 export default defineConfig({
   testDir: 'tests/e2e',
   use: {
-    baseURL: 'http://localhost:4173',
+    baseURL: 'http://127.0.0.1:4173',
     testIdAttribute: 'data-teste',
     viewport: { width: 891, height: 411 },
     deviceScaleFactor: 2.625,
@@ -13,6 +13,7 @@ export default defineConfig({
     permissions: ['microphone'],
     launchOptions: { args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream'] },
   },
-  webServer: { command: 'npx http-server -p 4173 -c-1 .', url: 'http://localhost:4173', reuseExistingServer: true },
+  // Só neste PC: o servidor serve a pasta inteira, e docs/ tem dados pessoais.
+  webServer: { command: 'npx http-server -a 127.0.0.1 -p 4173 -c-1 .', url: 'http://127.0.0.1:4173', reuseExistingServer: true },
   projects: [{ name: 'chromium', use: { browserName: 'chromium' } }],
 });

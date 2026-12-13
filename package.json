@@ -6,7 +6,7 @@
   "scripts": {
     "test": "vitest run",
     "e2e": "playwright test",
-    "servir": "http-server -p 4173 -c-1 .",
+    "servir": "http-server -a 127.0.0.1 -p 4173 -c-1 .",
     "avaliar": "node teste-voz/avaliar-pc.mjs"
   },
   "devDependencies": {
