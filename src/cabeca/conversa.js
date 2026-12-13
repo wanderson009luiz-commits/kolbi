@@ -13,7 +13,7 @@ import {
 /**
  * Estado: o carro ativo, a pendência (a pergunta que o Kolbi fez), a pergunta guardada do mecânico,
  * quantas vezes seguidas não entendeu e a última resposta. `lembrar`: a última frase não foi entendida, então a próxima
- * resposta entendida leva o nome do carro ativo.
+ * resposta sobre um dado do carro leva o nome do carro ativo (papo e torque do motor não gastam o aviso).
  * Pendência: `ano` (candidatas do mesmo escopo), `modelo` (opcoes entre as candidatas; `null` = qualquer modelo, só o ano dito)
  * ou `versao` (opcoes = duas versões do mesmo modelo e ano).
  */
@@ -349,7 +349,7 @@ function responderDoCarro(ctx, { versao, ano }, pergunta, agora, prefixar = agor
   if (pergunta) {
     const dado = ctx.consulta.dadoDe(versao, ano, pergunta);
     // sem número a fala não pode parecer de outro carro: se o carro acabou de ser dito, o nome vai junto
-    if (!dado) return resposta(agora ? `${versao.modelo} ${ano}. ${FALAS.semDado}` : FALAS.semDado, null, false, expressao);
+    if (!dado) return resposta(prefixar ? `${versao.modelo} ${ano}. ${FALAS.semDado}` : FALAS.semDado, null, false, expressao);
     const quem = prefixar ? `${versao.modelo} ${ano}. ` : '';
     return resposta(`${quem}${falaDoDado(dado)}`, cartaoDoDado(ctx.consulta, versao, ano, dado), false, expressao);
   }
@@ -393,13 +393,14 @@ function interpretar(ctx, estado, texto) {
   const temCarro = carro !== null && carro.tipo !== 'ambiguo';
   const novo = { ...estado, falhas: 0 };
 
-  if (papo) return { nota, ...doPapo(estado, papo, novo) };
+  // `neutra`: a resposta não fala do carro, então não gasta o aviso de dizer o nome
+  if (papo) return { nota, neutra: true, ...doPapo(estado, papo, novo) };
 
   if (pergunta !== null && IMEDIATAS.has(pergunta)) {
     const depois = temCarro ? aplicarCarro(novo, carro) : (ambigua ? { ...novo, ativo: null } : novo);
     const fala = carro?.tipo === 'fora' ? carro.fala : FALAS_IMEDIATAS[pergunta];
     const r = resposta(fala, null, false, 'neutro');
-    return { nota, resposta: r, estado: { ...depois, guardada: temCarro && carro.tipo === 'completo' ? null : depois.guardada, ultima: r } };
+    return { nota, neutra: !temCarro, resposta: r, estado: { ...depois, guardada: temCarro && carro.tipo === 'completo' ? null : depois.guardada, ultima: r } };
   }
 
   if (!carro) {
@@ -492,7 +493,7 @@ export function criarConversa({ base, anoAtual = new Date().getFullYear(), agora
       const demorou = estado.ultimoEm !== null && agora() - estado.ultimoEm >= LEMBRAR_MS;
       if (demorou) estado = { ...estado, falhas: 0 };
       const antes = { ...estado, velho: demorou || estado.lembrar };
-      const guardar = (novo) => { estado = { ...novo, velho: false, lembrar: false, ultimoEm: agora() }; };
+      const guardar = (novo, neutra) => { estado = { ...novo, velho: false, lembrar: antes.velho && neutra && novo.ativo !== null, ultimoEm: agora() }; };
 
       let melhor = null;
       let ouvi = '';
@@ -524,7 +525,7 @@ export function criarConversa({ base, anoAtual = new Date().getFullYear(), agora
         estado = { ...estado, falhas: estado.falhas + 1, lembrar: estado.ativo !== null };
         return r;
       }
-      guardar(melhor.estado);
+      guardar(melhor.estado, melhor.neutra === true);
       return { entendeu: true, ouvi, ...melhor.resposta };
     },
 

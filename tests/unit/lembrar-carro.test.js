@@ -56,3 +56,21 @@ describe('"a classe A" com outro carro ativo pergunta qual', () => {
     expect(r.fala).toMatch(/^C 200 2022\. Óleo do motor/);
   });
 });
+
+describe('o nome volta até ser dito: só uma resposta sobre o carro gasta o aviso', () => {
+  it('sem dado depois de não entender: a fala leva o nome', () => {
+    const [, nao, r] = dizer(nova(), 'C 200 2015', 'blah qualquer 123', 'quanto de óleo');
+    expect(nao.entendeu).toBe(false);
+    expect(r.fala).toBe('C 200 2015. Isso eu não tenho confirmado. Confere no WIS.');
+  });
+
+  it.each(['obrigado', 'qual o torque do motor'])('"%s" no meio não gasta o aviso', (meio) => {
+    const c = nova();
+    const [, nao, papo, oleo, tanque] = dizer(c, 'A 200 2020', 'o do cliente é 350', meio, 'quanto de óleo', 'e o tanque');
+    expect(nao.entendeu).toBe(false);
+    expect(papo.entendeu).toBe(true);
+    expect(papo.fala).not.toMatch(/^A 200 2020/);
+    expect(oleo.fala).toMatch(/^A 200 2020\. Óleo do motor: 5,1 litros/);
+    expect(tanque.fala).toMatch(/^Tanque de combustível/);
+  });
+});
