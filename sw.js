@@ -18,6 +18,8 @@ const ARQUIVOS = [
   './src/olhos/forma.js',
   './src/olhos/motor.js',
   './src/som/bipes.js',
+  './src/voz/falar.js',
+  './src/voz/ouvir.js',
   './src/tipos.js',
   './src/tela/acordar.js',
   './src/tela/painel.js',
