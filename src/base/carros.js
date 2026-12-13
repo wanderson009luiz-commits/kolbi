@@ -304,7 +304,7 @@ export const DADOS = [
   dado('w205-roda-2015', 'W205', TODOS, [2015, 2018], rodaDireto('130', 'Pelo manual de 2018'), 'w205-2018-roda'),
   dado('w205-roda-2019', 'W205', TODOS, [2019, 2021], roda('130'), 'w205-2020-roda', 'w205-2018-roda'),
   dado('w205-pneu', 'W205', TODOS, SEMPRE, pneu(), 'w205-2020-pneu'),
-  dado('w205-freio', 'W205', TODOS, SEMPRE, freio(), 'w205-2020-fluidos', 'w205-2018-fluidos'),
+  dado('w205-freio', 'W205', TODOS, SEMPRE, freio(), 'w205-2020-oleo', 'w205-2018-oleo'),
   dado('w205-arrefecimento', 'W205', TODOS, SEMPRE, arrefecimento(), 'w205-2020-fluidos', 'w205-2018-fluidos'),
 
   // Classe C W206
@@ -394,7 +394,7 @@ export const DADOS = [
   dado('x253-pneu', 'X253', TODOS, SEMPRE, pneu(), 'x253-2021-pneu'),
   dado('x253-freio', 'X253', TODOS, SEMPRE, freio(), 'x253-2021-freio'),
   dado('x253-arrefecimento', 'X253', TODOS, SEMPRE, arrefecimento(), 'x253-2021-arrefecimento'),
-  dado('c253-oleo', 'C253', TODOS, SEMPRE, oleo('6,8', 'Pelo manual de 2021'), 'c253-2021-oleo'),
+  dado('c253-oleo', 'C253', TODOS, SEMPRE, oleo('6,0', 'Pelo manual de 2021'), 'c253-2021-oleo'),
   dado('c253-norma', 'C253', TODOS, SEMPRE, norma(QUATRO_NORMAS, { nota: 'Pelo manual de 2021' }), 'c253-2021-norma'),
   dado('c253-tanque', 'C253', TODOS, SEMPRE, tanque('66', '7', 'Pelo manual de 2021'), 'c253-2021-tanque'),
   dado('c253-roda', 'C253', TODOS, SEMPRE, roda('150'), 'c253-2021-roda'),
