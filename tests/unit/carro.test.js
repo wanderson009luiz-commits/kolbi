@@ -3,7 +3,8 @@ import { palavras } from '../../src/cabeca/texto.js';
 import { lerCarro, lerAnoSolto } from '../../src/cabeca/carro.js';
 
 const CONHECIDOS = ['A 200', 'A 250', 'C 180', 'C 200', 'C 300', 'CLA 200', 'GLA 200', 'GLA 250', 'GLB 200', 'GLC 220 d', 'GLC 300'];
-const ler = (fala) => lerCarro(palavras(fala), CONHECIDOS);
+const SERIES = ['W205', 'W206', 'X156', 'H247', 'X247', 'W177', 'V177', 'C117', 'C118', 'C178', 'X253', 'C253', 'X254'];
+const ler = (fala) => lerCarro(palavras(fala), CONHECIDOS, SERIES);
 
 describe('lerCarro: modelo e ano', () => {
   it.each([
@@ -121,14 +122,70 @@ describe('lerCarro: família', () => {
 
 describe('lerCarro: série e motor', () => {
   it.each([
-    ['W206', '206'],
-    ['dáblio 206', '206'],
-    ['W 205', '205'],
-    ['H247', '247'],
-  ])('série: %s', (fala, serie) => {
+    ['W206', ['W206']],
+    ['dáblio 206', ['W206']],
+    ['W 205', ['W205']],
+    ['H247', ['H247']],
+    ['W247', ['H247', 'X247']],
+    ['W156', ['X156']],
+    ['aga 247', ['H247']],
+    ['xis 254', ['X254']],
+    ['V177', ['V177']],
+    ['ve 177', ['V177']],
+    ['W177', ['W177']],
+    ['cê 118', ['C118']],
+    ['C 178', ['C178']],
+    ['sei 253', ['C253']],
+    ['W205 ou W206', ['W205', 'W206']],
+  ])('série: %s', (fala, series) => {
     const r = ler(fala);
-    expect(r.serie).toBe(serie);
+    expect(r.series).toEqual(series);
     expect(r.modelo).toBeNull();
+    expect(r.desconhecido).toBeNull();
+    expect(r.ambiguo).toBe(false);
+  });
+
+  it.each([
+    ['C 180 2018'],
+    ['C 200'],
+    ['cê 180'],
+    ['se 200 2022'],
+  ])('C com número que não é série não vira série: %s', (fala) => {
+    expect(ler(fala).series).toEqual([]);
+  });
+
+  it('C 180 continua modelo e C 178 é série', () => {
+    expect(ler('C 180 2018')).toMatchObject({ modelo: 'C 180', ano: 2018, series: [] });
+    expect(ler('C 178')).toMatchObject({ modelo: null, series: ['C178'] });
+  });
+
+  it('a série sai da frase antes de procurar o modelo e o ano', () => {
+    expect(ler('C 200 W206 2022')).toMatchObject({ modelo: 'C 200', series: ['W206'], ano: 2022, motor: null });
+    expect(ler('CLA 200 C178 2026')).toMatchObject({ modelo: 'CLA 200', series: ['C178'], ano: 2026 });
+    expect(ler('C 200 W206 22')).toMatchObject({ modelo: 'C 200', series: ['W206'], ano: 2022 });
+    expect(ler('GLA 200 H247')).toMatchObject({ modelo: 'GLA 200', series: ['H247'], ano: null });
+  });
+
+  it.each([
+    ['W222', 'W222'],
+    ['dáblio 222', 'W222'],
+    ['H222', 'H222'],
+  ])('série que a base não tem: %s', (fala, desconhecido) => {
+    const r = ler(fala);
+    expect(r.desconhecido).toBe(desconhecido);
+    expect(r.series).toEqual([]);
+    expect(r.modelo).toBeNull();
+  });
+
+  it('série desconhecida junto de um modelo não é desconhecido', () => {
+    const r = ler('W222 C 200');
+    expect(r.desconhecido).toBeNull();
+    expect(r.modelo).toBe('C 200');
+  });
+
+  it('série desconhecida junto de série conhecida: ambíguo', () => {
+    const r = ler('W206 W222');
+    expect(r).toMatchObject({ series: ['W206'], desconhecido: null, ambiguo: true });
   });
 
   it.each([
@@ -138,11 +195,54 @@ describe('lerCarro: série e motor', () => {
     const r = ler(fala);
     expect(r.motor).toBe(motor);
     expect(r.modelo).toBeNull();
+    expect(r.series).toEqual([]);
   });
 
   it('modelo, série e ano na mesma frase', () => {
     const r = ler('C 200 W206 2022');
-    expect(r).toMatchObject({ modelo: 'C 200', serie: '206', ano: 2022, motor: null });
+    expect(r).toMatchObject({ modelo: 'C 200', series: ['W206'], ano: 2022, motor: null });
+  });
+});
+
+describe('lerCarro: ambíguo e fraco', () => {
+  it.each([
+    ['C 200 e GLA 200'],
+    ['ele cê 200 2022'],
+    ['quanto de óleo do se 200'],
+    ['a 200'],
+    ['se 200'],
+  ])('ambíguo: %s', (fala) => {
+    expect(ler(fala).ambiguo).toBe(true);
+  });
+
+  it.each([
+    ['C 200'],
+    ['quanto de óleo'],
+    ['C 200 2022'],
+    ['se 200 2022'],
+    ['classe A 200 2020'],
+    ['C 200 e 300 2022'],
+    ['GLA 2021'],
+  ])('não ambíguo: %s', (fala) => {
+    expect(ler(fala).ambiguo).toBe(false);
+  });
+
+  it('duas famílias na frase são ambíguas', () => {
+    expect(ler('classe C 2020 classe B 2021').ambiguo).toBe(true);
+  });
+
+  it('dois modelos com o mesmo número e sufixo não dito são ambíguos', () => {
+    const r = lerCarro(palavras('GLC 220 2020'), ['GLC 220 d', 'GLC 220 e']);
+    expect(r).toMatchObject({ modelo: null, ambiguo: true });
+    expect(lerCarro(palavras('GLC 220 d 2020'), ['GLC 220 d', 'GLC 220 e'])).toMatchObject({ modelo: 'GLC 220 d', ambiguo: false });
+  });
+
+  it('fraco: o modelo só vale por causa do ano', () => {
+    expect(ler('a 200 2020')).toMatchObject({ modelo: 'A 200', fraco: true });
+    expect(ler('se 200 2022')).toMatchObject({ modelo: 'C 200', fraco: true });
+    expect(ler('classe A 200 2020').fraco).toBe(false);
+    expect(ler('C 200 2022').fraco).toBe(false);
+    expect(ler('quanto de óleo').fraco).toBe(false);
   });
 });
 

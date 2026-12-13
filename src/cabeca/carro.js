@@ -22,7 +22,17 @@ const SIGLAS = new Set([
 ]);
 const INICIOS = new Set([...SIGLAS].flatMap((s) => Array.from({ length: s.length }, (_, k) => s.slice(0, k + 1))));
 
-const MARCAS_DE_SERIE = new Set(['w', 'h', 'dablio', 'dabliu', 'dublio', 'dabelio', 'dabelu']);
+/** Como se fala a letra de uma série. W, H, V e X servem para qualquer série com os mesmos dígitos ("W156" é a X156);
+ * C só vale para a série exata, porque "C 180" é modelo. */
+const LETRA_DA_SERIE = {
+  w: 'W', dablio: 'W', dabliu: 'W', dublio: 'W', dabelio: 'W', dabelu: 'W',
+  h: 'H', aga: 'H',
+  v: 'V', ve: 'V',
+  x: 'X', xis: 'X',
+  c: 'C', ce: 'C', se: 'C', ser: 'C', sei: 'C', si: 'C',
+};
+const SERIE_EXATA = new Set(['C']);
+const LETRAS_QUE_VIRAM_DESCONHECIDAS = new Set(['W', 'H']);
 const MARCAS_DE_MOTOR = new Set(['m', 'eme']);
 const ANO_MIN = 1990;
 const ANO_MAX = 2035;
@@ -87,10 +97,37 @@ function lerAnos(p, aceitaDoisDigitos) {
 }
 
 /**
- * @param {string[]} p palavras já normalizadas por `palavras()`
- * @param {string[]} conhecidos modelos da base, como 'C 200' ou 'GLC 220 d'
+ * Tira da frase os pares marca + 3 dígitos que são série ("W206", "xis 254", "cê 118").
+ * @returns {{p: string[], achadas: string[], desconhecida: string|null}}
  */
-export function lerCarro(p, conhecidos) {
+function tirarSeries(p, series) {
+  const achadas = [];
+  let desconhecida = null;
+  const resto = [];
+  for (let i = 0; i < p.length; i++) {
+    const letra = LETRA_DA_SERIE[p[i]];
+    if (letra === undefined || !ehNumero3(p[i + 1])) { resto.push(p[i]); continue; }
+    const numero = p[i + 1];
+    const mesmoNumero = series.filter((s) => s.slice(1) === numero);
+    const exatas = mesmoNumero.filter((s) => s[0] === letra);
+    const servem = SERIE_EXATA.has(letra) || exatas.length > 0 ? exatas : mesmoNumero;
+    if (servem.length === 0 && !LETRAS_QUE_VIRAM_DESCONHECIDAS.has(letra)) { resto.push(p[i]); continue; }
+    for (const s of servem) if (!achadas.includes(s)) achadas.push(s);
+    if (servem.length === 0) desconhecida ??= `${letra}${numero}`;
+    i++; // o número também sai
+  }
+  return { p: resto, achadas, desconhecida };
+}
+
+/**
+ * @param {string[]} entrada palavras já normalizadas por `palavras()`
+ * @param {string[]} conhecidos modelos da base, como 'C 200' ou 'GLC 220 d'
+ * @param {string[]} series séries da base, como 'W206'
+ * @returns {{modelo: string|null, familia: string|null, desconhecido: string|null, ano: number|null, motor: string|null,
+ *   series: string[], ambiguo: boolean, fraco: boolean}}
+ */
+export function lerCarro(entrada, conhecidos, series = []) {
+  const { p, achadas: seriesDitas, desconhecida: serieDesconhecida } = tirarSeries(entrada, series);
   const base = conhecidos.map((nome) => {
     const [sigla, numero, ...resto] = nome.toLowerCase().split(/\s+/);
     return { nome, sigla: sigla.toUpperCase(), numero, sufixo: resto.join(' ') };
@@ -98,6 +135,7 @@ export function lerCarro(p, conhecidos) {
   const siglasConhecidas = new Set(base.map((b) => b.sigla));
   const temAno = p.some((t) => /^(19|20)\d\d$/.test(t));
 
+  let ambiguo = false;
   const firmes = []; // cada candidato: {chave, modelo, desconhecido}
   const comuns = [];
   let incerto = false;
@@ -107,7 +145,7 @@ export function lerCarro(p, conhecidos) {
     if (!ehNumero3(p[i])) continue;
     const s = siglaAntes(p, i);
     if (!s) continue;
-    if (s.incerto) { incerto = true; continue; }
+    if (s.incerto) { incerto = true; ambiguo = true; continue; }
     const numero = p[i];
     const sufixos = base.filter((b) => b.sigla === s.sigla && b.numero === numero);
     let candidato;
@@ -121,6 +159,7 @@ export function lerCarro(p, conhecidos) {
       candidato = escolhido
         ? { chave: escolhido.nome, modelo: escolhido.nome, desconhecido: null }
         : { chave: `${s.sigla} ${numero}`, modelo: null, desconhecido: null };
+      if (!escolhido) ambiguo = true; // dois modelos com o mesmo número e sufixo não dito
     }
     apoiosDeAno.add(fimDoModelo + 1);
     apoiosDeAno.add(i + 1);
@@ -136,6 +175,8 @@ export function lerCarro(p, conhecidos) {
     modelo = escolhidos[0].modelo;
     desconhecido = escolhidos[0].desconhecido;
   }
+  if (distintos.size > 1 || (escolhidos.length === 0 && comuns.length > 0)) ambiguo = true;
+  const fraco = modelo !== null && firmes.length === 0;
 
   // sem número: "GLA 2021", "classe C"
   let familia = null;
@@ -150,6 +191,7 @@ export function lerCarro(p, conhecidos) {
       if (s.sigla.length === 1 && !depoisDeClasse) continue;
       achadas.add(s.sigla);
     }
+    if (achadas.size > 1) ambiguo = true;
     if (achadas.size === 1) {
       const [sigla] = achadas;
       if (siglasConhecidas.has(sigla)) familia = sigla;
@@ -157,12 +199,14 @@ export function lerCarro(p, conhecidos) {
     }
   }
 
-  let serie = null;
   let motor = null;
   for (let i = 0; i < p.length - 1; i++) {
-    if (!ehNumero3(p[i + 1])) continue;
-    if (MARCAS_DE_SERIE.has(p[i]) && serie === null) serie = p[i + 1];
-    if (MARCAS_DE_MOTOR.has(p[i]) && motor === null) motor = p[i + 1];
+    if (MARCAS_DE_MOTOR.has(p[i]) && ehNumero3(p[i + 1]) && motor === null) motor = p[i + 1];
+  }
+
+  if (serieDesconhecida) {
+    if (seriesDitas.length > 0) ambiguo = true;
+    else if (modelo === null && familia === null && desconhecido === null) desconhecido = serieDesconhecida;
   }
 
   const ano = lerAnos(p, (i) => {
@@ -171,7 +215,7 @@ export function lerCarro(p, conhecidos) {
       || ((antes === 'de' || antes === 'do') && (p[i - 2] === 'ano' || p[i - 2] === 'modelo'));
   });
 
-  return { modelo, familia, desconhecido, ano, serie, motor };
+  return { modelo, familia, desconhecido, ano, motor, series: seriesDitas, ambiguo, fraco };
 }
 
 /** Resposta curta a "de que ano?": 2022, 22, "é de 2021"... */
