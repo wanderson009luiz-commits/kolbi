@@ -73,6 +73,32 @@ describe('lerPergunta: famílias parecidas', () => {
     expect(lerPergunta(palavras(frase))).toBe(esperado);
   });
 
+  it.each([
+    'quanto de óleo atf no C 200', 'óleo ATF', 'quanto de óleo na 7g', 'quanto de óleo vai na 9g', 'óleo do DCT', 'óleo hidráulico',
+    'óleo da suspensão', 'óleo do eixo traseiro', 'óleo da transferência', 'óleo do haldex', 'óleo do 4matic', 'óleo do compressor',
+    'óleo do limpador', 'óleo do xablau', 'qual óleo do xablau', 'quanto de óleo no xablau', 'óleo xablau',
+    'aditivo de combustível', 'aditivo do diesel', 'aditivo para diesel', 'aditivo da gasolina',
+    'tanque do limpador', 'tanque do xablau',
+  ])('sem-dado (só vale o que está na lista do aceito): %s', (frase) => {
+    expect(lerPergunta(palavras(frase))).toBe('sem-dado');
+  });
+
+  it.each([
+    ['me diz aí quanto de óleo pega essa C 200 2022', 'oleo'],
+    ['quanto de óleo vai no motor da GLA 200 2021', 'oleo'],
+    ['quantos litros de óleo no carro do cliente', 'oleo'],
+    ['quanto de óleo na troca', 'oleo'],
+    ['qual óleo usa no C 180 2018', 'norma'],
+    ['posso usar óleo 5w30 nesse motor', 'norma'],
+    ['quantos litros de óleo para o motor', 'oleo'],
+    ['tamanho do tanque', 'tanque'],
+    ['quantos litros no tanque da GLA 200', 'tanque'],
+    ['tanque de combustível', 'tanque'],
+    ['tanque de gasolina', 'tanque'],
+  ])('continua valendo: %s', (frase, esperado) => {
+    expect(lerPergunta(palavras(frase))).toBe(esperado);
+  });
+
   it('não lança erro com lixo', () => {
     for (const l of [[], [''], ['p'], ['p', '0'], ['0', 'w'], ['w', '20']]) expect(() => lerPergunta(l)).not.toThrow();
   });

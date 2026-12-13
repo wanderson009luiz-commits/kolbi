@@ -59,20 +59,28 @@ function siglaAntes(p, fim) {
   return { ...melhor, comum, incerto };
 }
 
+/** Depois de um número de 2 dígitos, estas palavras dizem que ele não é ano. */
+const NAO_E_ANO = new Set(['valvulas', 'valvula', 'v', 'volts', 'volt', 'anos', 'cilindros', 'portas', 'litros', 'mil', 'km', 'cv', 'cavalos', 'polegadas', 'reais']);
+
 /** Lê "ano 22", "21/22", "2022"... Devolve o ano-modelo ou null. */
 function lerAnos(p, aceitaDoisDigitos) {
-  const anos = [];
-  let ultimoDe2 = -2;
+  const itens = []; // {i, n, quatro}
   p.forEach((t, i) => {
     if (/^\d{4}$/.test(t)) {
       const n = Number(t);
-      if (n >= ANO_MIN && n <= ANO_MAX) anos.push(n);
-    } else if (/^\d{2}$/.test(t) && Number(t) >= 10 && Number(t) <= 35) {
+      if (n >= ANO_MIN && n <= ANO_MAX) itens.push({ i, n, quatro: true });
+    } else if (/^\d{2}$/.test(t) && Number(t) >= 10 && Number(t) <= 35 && !NAO_E_ANO.has(p[i + 1])) {
       const n = 2000 + Number(t);
-      const par = ultimoDe2 === i - 1 && (n === anos[anos.length - 1] || n === anos[anos.length - 1] + 1);
-      if (aceitaDoisDigitos(i) || par) { anos.push(n); ultimoDe2 = i; }
+      const anterior = itens[itens.length - 1];
+      const par = anterior && !anterior.quatro && anterior.i === i - 1 && (n === anterior.n || n === anterior.n + 1);
+      if (aceitaDoisDigitos(i) || par) itens.push({ i, n, quatro: false });
     }
   });
+  // com um ano de quatro dígitos na frase, o de dois só vale no par "21/22"
+  const temQuatro = itens.some((x) => x.quatro);
+  const anos = itens
+    .filter((x) => !temQuatro || x.quatro || itens.some((y) => !y.quatro && Math.abs(y.i - x.i) === 1))
+    .map((x) => x.n);
   if (anos.length === 0) return null;
   const maior = Math.max(...anos);
   return maior - Math.min(...anos) <= 1 ? maior : null;

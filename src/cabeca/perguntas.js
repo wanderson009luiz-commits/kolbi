@@ -38,6 +38,40 @@ const TECNICO = lista(
   filtro pastilha disco codigo torque aperto cambio embreagem turbo suspensao amortecedor`,
 );
 
+// Complemento depois de "óleo" ou "tanque": só vale o que é o carro (lista do aceito, não do proibido).
+const PREPOSICAO = lista('de do da dos das no na nos nas pro pra para em');
+const ARTIGO = lista('o a os as um uma');
+const DO_CARRO = lista(
+  `carro veiculo modelo classe esse essa este esta cliente mercedes meu minha seu sua ano qual quais quanto quantos quantas
+  a b c e g s v gl ml sl cla cls clk gla glb glc gle glk gls slc slk eqa eqb eqc eqe eqs amg ce`,
+);
+const NEUTRA = lista(
+  `e ou mas que qual quais quanto quantos quantas esse essa este esta ele ela nele nela nesse nessa neste nesta isso aqui ai ne
+  entao agora hoje mesmo kolbi por favor pega leva vai usa usar uso cabe coloca colocar posso pode serve precisa tem fica entra
+  enche vale w mineral sintetico semissintetico recomendado indicado correto certo litro litros motor carter troca ta`,
+);
+const ehNumero = (t) => /^\d+$/.test(t);
+
+/** O que vem depois da palavra em `i` só fala do carro? `aceitas` = o que aquela palavra aceita além do comum. */
+function complementoDoCarro(p, i, aceitas) {
+  const aceita = (t) => DO_CARRO.has(t) || aceitas.has(t);
+  const colada = p[i + 1];
+  if (colada !== undefined && !PREPOSICAO.has(colada) && !ARTIGO.has(colada) && !NEUTRA.has(colada) && !aceita(colada)
+    && !ehNumero(colada) && !/^[a-z]$/.test(colada)) return false;
+  for (let k = i + 1; k < p.length; k++) {
+    if (!PREPOSICAO.has(p[k])) continue;
+    let j = k + 1;
+    while (ARTIGO.has(p[j])) j++;
+    const palavra = p[j];
+    if (palavra === undefined) continue;
+    const numero = ehNumero(palavra) && (palavra.length >= 3 || p[j + 1] === 'w');
+    if (!aceita(palavra) && !numero) return false;
+  }
+  return true;
+}
+const DO_OLEO = lista('motor carter troca');
+const DO_TANQUE = lista('combustivel gasolina diesel etanol alcool');
+
 const ehCodigoDeFalha = (p, i) => {
   const proximo = p[i + 1] ?? '';
   if (p[i] === 'p' || p[i] === 'u') return /^[0-3]\d{3}$/.test(proximo);
@@ -76,7 +110,10 @@ export function lerPergunta(p) {
     const freio = t.has('freio') || t.has('freios') || t.has('dot');
     if (freio && tem(FLUIDO_DE_FREIO)) campos.add('freio');
 
-    if (!freio && (t.has('oleo') || t.has('carter'))) {
+    const oleoDoCarro = p.every((w, i) => w !== 'oleo' || complementoDoCarro(p, i, DO_OLEO));
+    const tanqueDoCarro = p.every((w, i) => w !== 'tanque' || complementoDoCarro(p, i, DO_TANQUE));
+    if (!freio && t.has('oleo') && !oleoDoCarro) semDado = true;
+    else if (!freio && (t.has('oleo') || t.has('carter'))) {
       if (tem(QUANTIDADE)) campos.add('oleo');
       else if (tem(NORMA) || temPadraoDeViscosidade(p)) campos.add('norma');
       else campos.add('oleo');
@@ -84,10 +121,11 @@ export function lerPergunta(p) {
 
     if (tem(CALIBRAGEM) || pressaoDePneu) campos.add('pneu');
 
-    if (t.has('tanque') || ((t.has('combustivel') || tem(COMBUSTIVEL)) && tem(QUANTIDADE))) campos.add('tanque');
+    if (t.has('tanque') && !tanqueDoCarro) semDado = true;
+    else if (t.has('tanque') || ((t.has('combustivel') || tem(COMBUSTIVEL)) && tem(QUANTIDADE))) campos.add('tanque');
 
     if (tem(ARREFECIMENTO)) {
-      if (tem(QUANTIDADE)) semDado = true; // a base só tem a proporção
+      if (tem(QUANTIDADE) || t.has('combustivel') || tem(COMBUSTIVEL)) semDado = true; // a base só tem a proporção
       else campos.add('arrefecimento');
     }
 

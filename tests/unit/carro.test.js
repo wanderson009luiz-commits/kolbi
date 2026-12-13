@@ -79,6 +79,20 @@ describe('lerCarro: modelo e ano', () => {
     expect(r.desconhecido).toBe(desconhecido);
   });
 
+  it.each([
+    ['C 200 12 válvulas', null],
+    ['C 200 12 anos', null],
+    ['C 180 16 válvulas 2015', 2015],
+    ['C 200 16v 2018', 2018],
+    ['C 200 20 mil km', null],
+    ['C 200 22 2020', 2020],
+    ['C 200 22', 2022],
+    ['C 200 ano 22', 2022],
+    ['C 200 21/22', 2022],
+  ])('número que não é ano: %s', (fala, ano) => {
+    expect(ler(fala).ano).toBe(ano);
+  });
+
   it('e 300 não vira Classe E quando há outro modelo na frase', () => {
     const r = ler('C 200 e 300 2022');
     expect(r.modelo).toBe('C 200');
