@@ -11,6 +11,8 @@ const ARQUIVOS = [
   './src/base/carros.js',
   './src/base/consulta.js',
   './src/cabeca/carro.js',
+  './src/cabeca/conversa.js',
+  './src/cabeca/falas.js',
   './src/cabeca/papo.js',
   './src/cabeca/perguntas.js',
   './src/cabeca/texto.js',
