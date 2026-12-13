@@ -9,6 +9,8 @@ const ARQUIVOS = [
   './src/main.js',
   './src/versao.js',
   './src/cabeca/carro.js',
+  './src/cabeca/papo.js',
+  './src/cabeca/perguntas.js',
   './src/cabeca/texto.js',
   './src/cerebro/humor.js',
   './src/olhos/desenho.js',
