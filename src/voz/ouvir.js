@@ -2,6 +2,7 @@
 
 export const MAXIMO_MS = 12000; // sem nenhum resultado depois que o microfone abriu
 export const ASSENTAR_MS = 1500; // depois do último resultado, se o navegador não encerrar sozinho
+export const SILENCIO_MS = 4000; // depois de um resultado parcial, se nada mais chegar nem o onend
 export const PERMISSAO_MS = 60000; // sem o onstart: o pedido de permissão não pode travar para sempre
 
 const MOTIVOS = {
@@ -86,8 +87,9 @@ export function criarOuvido({ Construtor, relogio = globalThis, lang = 'pt-BR' }
           ultimo = alternativas;
           relogio.clearTimeout(tMaximo);
           relogio.clearTimeout(tAssentar);
-          // No Android, o "final" chega várias vezes e o onend pode nunca vir: espera um pouco e encerra.
-          if (ultimoResultado.isFinal) tAssentar = relogio.setTimeout(() => encerrar(comResultado('vazio')), ASSENTAR_MS);
+          // Depois de qualquer resultado sempre resta um prazo: no Android o "final" chega várias vezes
+          // e o onend pode nunca vir. Parcial espera mais, para pausa no meio da frase.
+          tAssentar = relogio.setTimeout(() => encerrar(comResultado('vazio')), ultimoResultado.isFinal ? ASSENTAR_MS : SILENCIO_MS);
           aoParcial?.(alternativas[0]);
         };
         reconhecedor.onerror = (evento) => encerrar(comResultado(MOTIVOS[evento?.error] ?? 'erro'), true);

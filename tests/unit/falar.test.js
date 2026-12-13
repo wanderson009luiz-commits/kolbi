@@ -157,3 +157,20 @@ it('nivelDaFala fica entre 0 e 1 e varia mais de 0,3 em 1 s', () => {
   }
   expect(max - min).toBeGreaterThan(0.3);
 });
+
+it('construtor da fala que lança: sem-voz, não fica falando e não sobra timer', async () => {
+  class Quebrada { constructor() { throw new Error('x'); } }
+  const voz = criarVoz({ sintese: sinteseFalsa(), Fala: Quebrada });
+  expect(await voz.falar('oi')).toBe('sem-voz');
+  expect(voz.falando()).toBe(false);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it('speak que dispara onend na hora: fim e nenhum timer sobra', async () => {
+  const s = sinteseFalsa();
+  s.speak = vi.fn((u) => { s.falas.push(u); u.onend(); });
+  const voz = criar(s);
+  expect(await voz.falar('oi')).toBe('fim');
+  expect(voz.falando()).toBe(false);
+  expect(vi.getTimerCount()).toBe(0);
+});

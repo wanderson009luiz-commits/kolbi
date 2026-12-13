@@ -61,11 +61,12 @@ export function criarVoz({
           if (atual !== controle) return;
           atual = null;
           relogio.clearTimeout(timer);
-          enunciado.onend = enunciado.onerror = null;
+          if (enunciado) enunciado.onend = enunciado.onerror = null;
           if (cancelarSintese) cancelar();
           resolver(resultado);
         },
       };
+      atual = controle;
       try {
         enunciado = new Fala(dito);
         enunciado.lang = lang;
@@ -75,9 +76,8 @@ export function criarVoz({
         if (voz) enunciado.voice = voz;
         enunciado.onend = () => controle.encerrar('fim', false);
         enunciado.onerror = () => controle.encerrar('sem-voz', false);
-        atual = controle;
-        sintese.speak(enunciado);
         timer = relogio.setTimeout(() => controle.encerrar('fim'), limiteDaFala(original));
+        sintese.speak(enunciado);
       } catch {
         controle.encerrar('sem-voz');
       }

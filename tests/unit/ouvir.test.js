@@ -1,5 +1,5 @@
-import { it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { criarOuvido, MAXIMO_MS, ASSENTAR_MS, PERMISSAO_MS } from '../../src/voz/ouvir.js';
+import { it, describe, expect, vi, beforeEach, afterEach } from 'vitest';
+import { criarOuvido, MAXIMO_MS, ASSENTAR_MS, PERMISSAO_MS, SILENCIO_MS } from '../../src/voz/ouvir.js';
 
 beforeEach(() => { vi.useFakeTimers(); });
 afterEach(() => { vi.useRealTimers(); });
@@ -184,4 +184,80 @@ it('outra escuta aberta é cancelada pela nova', async () => {
   instancias[1].onresult(final('oi'));
   instancias[1].onend();
   expect(await b).toEqual({ ok: true, alternativas: ['oi'] });
+});
+
+it('só parcial e o onend nunca chega: responde com o último texto em SILENCIO_MS e chama abort', async () => {
+  expect(SILENCIO_MS).toBe(4000);
+  const { ouvido, ultima } = preparar();
+  const p = ouvido.ouvir({});
+  ultima().onstart();
+  ultima().onresult(parcial('c 200'));
+  await vi.advanceTimersByTimeAsync(SILENCIO_MS - 1);
+  expect(ouvido.ouvindo()).toBe(true);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(await p).toEqual({ ok: true, alternativas: ['c 200'] });
+  expect(ultima().abort).toHaveBeenCalledTimes(1);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it('final e depois parcial, sem onend: o parcial rearma o prazo e vale o último texto', async () => {
+  const { ouvido, ultima } = preparar();
+  const p = ouvido.ouvir({});
+  ultima().onstart();
+  ultima().onresult(final('c'));
+  await vi.advanceTimersByTimeAsync(500);
+  ultima().onresult(parcial('C 200 2022'));
+  await vi.advanceTimersByTimeAsync(SILENCIO_MS);
+  expect(await p).toEqual({ ok: true, alternativas: ['C 200 2022'] });
+  expect(ultima().abort).toHaveBeenCalledTimes(1);
+  expect(vi.getTimerCount()).toBe(0);
+});
+
+it('frase longa com parciais a cada 1 s por 20 s não é cortada', async () => {
+  const { ouvido, ultima } = preparar();
+  const p = ouvido.ouvir({});
+  ultima().onstart();
+  for (let i = 1; i <= 20; i++) {
+    ultima().onresult(parcial(`palavra ${i}`));
+    await vi.advanceTimersByTimeAsync(1000);
+  }
+  expect(ouvido.ouvindo()).toBe(true);
+  expect(ultima().abort).not.toHaveBeenCalled();
+  ultima().onend();
+  expect(await p).toEqual({ ok: true, alternativas: ['palavra 20'] });
+});
+
+describe('nenhum timer sobra depois de responder', () => {
+  it('onend', async () => {
+    const { ouvido, ultima } = preparar();
+    const p = ouvido.ouvir({}); ultima().onstart(); ultima().onresult(final('oi')); ultima().onend();
+    await p; expect(vi.getTimerCount()).toBe(0);
+  });
+  it('onerror', async () => {
+    const { ouvido, ultima } = preparar();
+    const p = ouvido.ouvir({}); ultima().onstart(); ultima().onerror({ error: 'network' });
+    await p; expect(vi.getTimerCount()).toBe(0);
+  });
+  it('tempo limite', async () => {
+    const { ouvido, ultima } = preparar();
+    const p = ouvido.ouvir({}); ultima().onstart();
+    await vi.advanceTimersByTimeAsync(MAXIMO_MS); await p; expect(vi.getTimerCount()).toBe(0);
+  });
+  it('cancelar', async () => {
+    const { ouvido, ultima } = preparar();
+    const p = ouvido.ouvir({}); ultima().onstart(); ultima().onresult(parcial('oi')); ouvido.cancelar();
+    await p; expect(vi.getTimerCount()).toBe(0);
+  });
+  it('start que lança', async () => {
+    class Quebrado { constructor() { this.abort = vi.fn(); } start() { throw new Error('x'); } }
+    await criarOuvido({ Construtor: Quebrado }).ouvir({});
+    expect(vi.getTimerCount()).toBe(0);
+  });
+  it('segunda escuta que cancela a primeira e termina', async () => {
+    const { ouvido, instancias } = preparar();
+    const a = ouvido.ouvir({}); const b = ouvido.ouvir({});
+    await a;
+    instancias[1].onstart(); instancias[1].onresult(final('oi')); instancias[1].onend();
+    await b; expect(vi.getTimerCount()).toBe(0);
+  });
 });
