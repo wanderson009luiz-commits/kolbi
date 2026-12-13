@@ -83,7 +83,7 @@ export function criarMotor({
 
   return {
     definirExpressao(novo, transicaoMs = TRANSICAO_MS) {
-      if (!EXPRESSOES[novo]) throw new Error(`Expressão desconhecida: ${novo}`);
+      if (!Object.hasOwn(EXPRESSOES, novo)) throw new Error(`Expressão desconhecida: ${novo}`);
       if (novo === nome) return;
       const t = agora();
       de = params(t);

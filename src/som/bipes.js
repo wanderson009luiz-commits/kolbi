@@ -12,6 +12,8 @@ export const PARTITURAS = {
   parafusadeira: [{ freq: 300, ms: 70 }, { freq: 280, ms: 70 }],
 };
 
+export const FILA_MAXIMA_S = 1; // com mais que isso já na fila, o bipe novo é ignorado
+
 const SUBIDA = 0.01; // segundos de subida do envelope, evita estalo
 
 /**
@@ -43,9 +45,15 @@ export function criarBipes(contexto, { volume = VOLUME_PADRAO } = {}) {
     tocar(nome) {
       const notas = PARTITURAS[nome];
       if (!ligado || !notas) return;
+      if (fimAnterior - contexto.currentTime > FILA_MAXIMA_S) return;
       let t = Math.max(contexto.currentTime, fimAnterior);
       for (const n of notas) t = nota(n, t);
       fimAnterior = t;
+    },
+    /** O Android suspende o áudio quando a página vai ao fundo; ao voltar, é preciso acordá-lo. */
+    retomar() {
+      if (contexto.state === 'running') return;
+      try { Promise.resolve(contexto.resume()).catch(() => {}); } catch { /* sem áudio, sem bipe */ }
     },
     ligar(sim) { ligado = Boolean(sim); },
     ligado: () => ligado,

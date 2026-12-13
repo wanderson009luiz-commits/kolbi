@@ -88,5 +88,10 @@ botao.addEventListener('click', () => {
   if (!fixa) humor.mostrar('feliz'); // com ?expressao a expressão não muda
 }, { once: true });
 
+// Ao voltar para a página (tela religada, outro app fechado), o áudio precisa ser retomado.
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') bipes?.retomar();
+});
+
 // Guarda o app no aparelho para abrir sem internet. Falha no registro não é erro para o Kolbi.
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});

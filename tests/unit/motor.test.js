@@ -30,7 +30,7 @@ it('transição no meio interpola', () => {
   const m = criarMotor({ agora: r.agora });
   m.definirExpressao('ouvindo', 200);
   r.avancar(100);
-  expect(m.quadro().params.esquerdo.altura).toBeCloseTo(0.63, 2);
+  expect(m.quadro().params.esquerdo.altura).toBeCloseTo(0.61, 2);
   expect(m.expressaoAtual()).toBe('ouvindo');
 });
 it('clarão do susto dura 120 ms', () => {
@@ -96,4 +96,9 @@ it('mudança no meio da transição parte do que está na tela', () => {
   const antes = m.quadro().params.esquerdo.altura;
   m.definirExpressao('pensando', 200);
   expect(m.quadro().params.esquerdo.altura).toBeCloseTo(antes, 5);
+});
+
+it('nome herdado de Object não é expressão', () => {
+  const m = criarMotor();
+  for (const n of ['constructor', 'toString', '__proto__']) expect(() => m.definirExpressao(n)).toThrow('Expressão desconhecida');
 });

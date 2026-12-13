@@ -148,6 +148,7 @@ function desenharIcone(ctx, icone, x, y, s) {
     case 'zzz': zzz(ctx, s); break;
     case 'brilho': brilho(ctx, s); break;
     case 'gota': gota(ctx, s); break;
+    case 'microfone': microfone(ctx, s); break;
     default: break;
   }
   ctx.restore();
@@ -227,4 +228,22 @@ function gota(ctx, s) {
   ctx.arc(x, centro, r, -Math.PI / 2 + a, (3 * Math.PI) / 2 - a);
   ctx.closePath();
   ctx.fill();
+}
+
+/** Microfone: cápsula arredondada, arco em "U" por baixo, haste curta e base. */
+function microfone(ctx, s) {
+  const larg = 0.3 * s;
+  ctx.lineWidth = 0.09 * s;
+  ctx.beginPath();
+  ctx.roundRect(-larg / 2, -0.48 * s, larg, 0.54 * s, larg / 2);
+  ctx.fill();
+  ctx.beginPath();
+  ctx.arc(0, 0.04 * s, 0.25 * s, 0, Math.PI);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(0, 0.29 * s);
+  ctx.lineTo(0, 0.44 * s);
+  ctx.moveTo(-0.14 * s, 0.44 * s);
+  ctx.lineTo(0.14 * s, 0.44 * s);
+  ctx.stroke();
 }

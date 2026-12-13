@@ -37,7 +37,7 @@ export const EXPRESSOES = {
   entendi: simetrica('arco', 0.36, 0.3, {}, { icone: 'lampada' }),
   sono: simetrica('linha', 0.36, 0.05, {}, { cor: CORES.ambarFraco, icone: 'zzz' }),
   'conta-giros': simetrica('medidor', 0.4, 0.4),
-  ouvindo: simetrica('caixa', 0.38, 0.66, { dy: -0.02 }, { pisca: true }),
+  ouvindo: simetrica('caixa', 0.38, 0.62, { dy: 0.05 }, { icone: 'microfone', pisca: true }),
   pensando: simetrica('caixa', 0.34, 0.48, { dx: 0.05, dy: -0.07 }, { pisca: true }),
   falando: simetrica('caixa', 0.36, 0.6, {}, { pisca: true }),
 };

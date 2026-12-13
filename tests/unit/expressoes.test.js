@@ -21,3 +21,4 @@ it('o motor de olhos só importa da própria pasta', () => {
     for (const m of codigo.matchAll(/(?:from|import)\s*\(?\s*['"]([^'"]+)['"]/g)) expect(m[1].startsWith('./')).toBe(true);
   }
 });
+it('ouvindo mostra o microfone', () => { expect(EXPRESSOES.ouvindo.icone).toBe('microfone'); });

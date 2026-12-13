@@ -15,7 +15,7 @@ it('mistura cores sem criar azul', () => {
 it('mesma forma: interpola números', () => {
   const p = interpolar(EXPRESSOES.neutro, EXPRESSOES.ouvindo, 0.5);
   expect(p.forma).toBe('caixa');
-  expect(p.esquerdo.altura).toBeCloseTo(0.63);
+  expect(p.esquerdo.altura).toBeCloseTo(0.61);
 });
 it('forma diferente: fecha e abre', () => {
   const a = interpolar(EXPRESSOES.neutro, EXPRESSOES.feliz, 0.25);
