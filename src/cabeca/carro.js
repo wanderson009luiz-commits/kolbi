@@ -38,14 +38,14 @@ const ANO_MIN = 1990;
 const ANO_MAX = 2035;
 
 /** Dois dígitos que, depois de uma sigla, são versão AMG ("C 63"), não modelo da base nem ano. */
-const NUMEROS_AMG = new Set(['35', '43', '45', '53', '55', '63', '65']);
+export const NUMEROS_AMG = new Set(['35', '43', '45', '53', '55', '63', '65']);
 /** Palavras que podem vir junto do nome de carro sem tirar dele o ar de "só o nome" ("classe a 200", "é 300"). */
 const SO_O_NOME = new Set(['classe', 'mercedes', 'amg', 'o', 'os', 'a', 'as', 'um', 'uma', 'e']);
 const ANO_DE_DOIS_DIGITOS = /^(1\d|2\d|3[0-4])$/;
 
 /** Número seguido de uma destas palavras é medida ("35 libras", "200 km"), nunca modelo. */
 const UNIDADES_DE_MEDIDA = new Set(
-  `libra libras psi bar litro litros ml km quilometro quilometros grau graus nm newton newtons kgf quilo quilos mil reais minuto minutos
+  `libra libras psi bar kpa litro litros ml km quilometro quilometros grau graus nm newton newtons kgf quilo quilos mil reais minuto minutos
   hora horas dia dias volt volts cv cavalos mm milimetros polegadas`.split(/\s+/),
 );
 export const TEM_UNIDADE = (p, i) => UNIDADES_DE_MEDIDA.has(p[i + 1]) || (p[i + 1] === 'por' && ['hora', 'minuto'].includes(p[i + 2]));
@@ -238,7 +238,9 @@ export function lerCarro(entrada, conhecidos, series = []) {
     for (let fim = 1; fim <= p.length; fim++) {
       const seguinte = p[fim];
       const anoCurto = ANO_DE_DOIS_DIGITOS.test(seguinte ?? '') && !NAO_E_ANO.has(p[fim + 1]);
-      if (!(seguinte === undefined || /^(19|20)\d\d$/.test(seguinte) || anoCurto)) continue;
+      // a sigla inteira ("GLA", "GLC") vale em qualquer lugar: "a GLA leva quanto de óleo"
+      const inteira = /^(gl[abcegks]|cl[ask]|sl[cks]|eq[abces])$/.test(p[fim - 1]);
+      if (!(seguinte === undefined || /^(19|20)\d\d$/.test(seguinte) || anoCurto || inteira)) continue;
       const s = siglaAntes(p, fim);
       if (!s || s.incerto) continue;
       const depoisDeClasse = p[s.inicio - 1] === 'classe';

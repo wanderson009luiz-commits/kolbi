@@ -63,6 +63,9 @@ const PROTOCOLO = lista('akt workshop protocolo teste entrada proximo passo caso
 /** Palavras de aperto e de roda: com elas, um número solto é medida de torque, não nome de carro. */
 export const PALAVRAS_DE_APERTO = new Set([...TORQUE, ...RODA]);
 
+/** Palavras de pressão de pneu: com elas, um número solto é pressão, não nome de carro. */
+export const PALAVRAS_DE_PRESSAO = new Set(['pressao', ...CALIBRAGEM]);
+
 /** Todas as palavras que este arquivo entende: quem fala "fora" disso está dizendo algo que não conheço. */
 export const VOCABULARIO = new Set([
   ...QUANTIDADE, ...CALIBRAGEM, ...TORQUE, ...RODA, ...PECAS_DE_TORQUE, ...FLUIDO_DE_FREIO, ...NORMA, ...NORMA_SOZINHA, ...ESPECIFICACAO, ...LITROS, ...PNEU,
@@ -98,7 +101,20 @@ const ehCodigoDeFalha = (p, i) => {
   return false;
 };
 
-const temPadraoDeViscosidade = (p) => p.some((t, i) => /^\d+$/.test(t) && p[i + 1] === 'w' && /^\d+$/.test(p[i + 2] ?? ''));
+/**
+ * Posições dos números de uma viscosidade que começa em `i`: "5w30", ou como se fala, "cinco trinta" (530 ou 5 30) e "zero vinte" (020 ou 0 20).
+ * @returns {number[]}
+ */
+export function viscosidadeEm(p, i) {
+  const t = p[i] ?? '';
+  const seguinte = p[i + 1] ?? '';
+  if (/^\d+$/.test(t) && seguinte === 'w' && /^\d+$/.test(p[i + 2] ?? '')) return [i, i + 2];
+  if (/^d[oa]s?$/.test(p[i - 1] ?? '')) return []; // "óleo da 530": aí é carro
+  if (/^([05](16|20|30|40|50)|1[05][345]0)$/.test(t)) return [i];
+  if ((/^[05]$/.test(t) && /^(16|20|30|40|50)$/.test(seguinte)) || (/^1[05]$/.test(t) && /^[345]0$/.test(seguinte))) return [i, i + 1];
+  return [];
+}
+const temPadraoDeViscosidade = (p) => p.some((_, i) => viscosidadeEm(p, i).length > 0);
 // Norma MB: "229 51", "229 5", "229 71".
 const temNumeroDeNormaMB = (p) => p.some((t, i) => /^22[689]$/.test(t) && /^\d{1,2}$/.test(p[i + 1] ?? ''));
 

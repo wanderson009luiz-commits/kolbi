@@ -1,8 +1,8 @@
 // A conversa: junta o carro, a pergunta e o papo com a base. Funções puras sobre um estado pequeno;
 // só `entender` guarda o estado novo. Nenhum número técnico nasce aqui: quem fala é o dado da base.
 import { palavras } from './texto.js';
-import { lerCarro, lerAnoSolto, lerOutroCarro, TEM_UNIDADE } from './carro.js';
-import { lerPergunta, VOCABULARIO, PALAVRAS_DE_APERTO } from './perguntas.js';
+import { lerCarro, lerAnoSolto, lerOutroCarro, TEM_UNIDADE, NUMEROS_AMG } from './carro.js';
+import { lerPergunta, VOCABULARIO, PALAVRAS_DE_APERTO, PALAVRAS_DE_PRESSAO, viscosidadeEm } from './perguntas.js';
 import { lerPapo, temOfensa } from './papo.js';
 import { criarConsulta } from '../base/consulta.js';
 import {
@@ -161,7 +161,7 @@ function pelaPendencia(ctx, pend, p, c) {
       if (!pend.opcoes.includes(lido.modelo)) return null;
       modelo = lido.modelo;
     } else {
-      const numeros = q.filter(ehNumero3);
+      const numeros = q.filter((t, i) => ehNumero3(t) && !TEM_UNIDADE(q, i));
       const pelaNumero = pend.opcoes.filter((m) => numeros.includes(numeroDo(m)));
       const diesel = (m) => m.endsWith(' d');
       if (pelaNumero.length === 1) modelo = pelaNumero[0];
@@ -202,33 +202,93 @@ function pelaPendencia(ctx, pend, p, c) {
 function lerAnoDaFrase(p, c) {
   const soltas = p.filter((t) => !/^\d+$/.test(t));
   if (c.ano !== null) return soltas.every((t) => LIGACAO.has(t) || VOCABULARIO.has(t)) ? c.ano : AMBIGUO;
-  const curto = lerAnoSolto(p);
-  return curto !== null && soltas.every((t) => LIGACAO.has(t)) ? curto : null;
+  const doisDigitos = lerAnoSolto(p);
+  if (doisDigitos === null || soltas.every((t) => LIGACAO.has(t))) return doisDigitos;
+  // "óleo do 19", "o 19 leva quanto de óleo": com uma pergunta em volta, o ano curto vale depois de "do", "no" ou "o"
+  const ok = explicados(p);
+  const junto = p.some((t, i) => /^\d{2}$/.test(t) && !ok.has(i) && (DE_CARRO.has(p[i - 1]) || ['no', 'na', 'o', 'a'].includes(p[i - 1])));
+  const daPergunta = CAMPOS_SEM_MEDIDA.has(lerPergunta(p)) && !falaDeMedida(p);
+  return junto && daPergunta && soltas.every((t) => LIGACAO.has(t) || VOCABULARIO.has(t)) ? doisDigitos : null;
 }
 
-// Com um carro ativo, uma frase que cita outro carro só pelo número ou pelo motor ("óleo na 250", "óleo do diesel")
-// não pode ser respondida com o ativo.
-const ANTES_DE_CARRO = lista('do da dos das no na nos nas num numa pro pra motor m');
+// Com um carro ativo, a frase pode citar outro sem dizer o nome: "a 250 leva quanto", "óleo da 45", "o diesel".
+// Número que a frase não explica nunca passa calado: ou é outro carro, e o Kolbi pergunta, ou a resposta leva o nome do ativo.
+const DE_CARRO = lista('do da dos das desse dessa deste desta daquele daquela');
+const EM_CARRO = lista('no na nos nas num numa nesse nessa neste nesta naquele naquela pro pra motor m');
+const ARTIGO_DE_CARRO = lista('o a os as um uma esse essa este esta outro outra');
 const FRASE_CORTADA = lista('do da dos das no na nos nas num numa pro pra');
-const ehNorma = (p, i) => /^(22[689]|331)$/.test(p[i])
-  && (/^\d{1,2}$/.test(p[i + 1] ?? '') || (p[i + 1] === 'ponto' && /^\d{1,2}$/.test(p[i + 2] ?? '')));
+const NORMAS_MB = lista('226 228 229 231 235 236 239 325 326 331 340 345');
+/** Campos em que um número de 3 dígitos, em qualquer lugar da frase, só pode ser carro (no pneu e na roda pode ser medida). */
+const CAMPOS_SEM_MEDIDA = lista('oleo norma tanque freio arrefecimento motor');
+const CAMPOS_DO_COMBUSTIVEL = lista('oleo norma freio arrefecimento pneu roda sem-dado');
+const DIESEL_DITO = lista('d diesel cdi');
+const curto = (t) => /^\d{1,2}$/.test(t ?? '');
 const numerosDe = (v) => [numeroDo(v.modelo), v.serie.slice(1), v.motor.replace(/\D/g, '')];
+const ehDaBase = (ctx, numero) => ctx.todas.some((v) => numerosDe(v).includes(numero));
+const ehDiesel = (versao) => versao.modelo.endsWith(' d');
+const combustivelContrario = (versao) => (ehDiesel(versao) ? 'gasolina' : 'diesel');
+const fala = (p, palavrasDe) => p.some((t) => palavrasDe.has(t));
+const falaDeMedida = (p) => fala(p, PALAVRAS_DE_APERTO) || fala(p, PALAVRAS_DE_PRESSAO);
 
-function deOutroCarro(ctx, versao, p) {
-  const meus = numerosDe(versao);
-  if (FRASE_CORTADA.has(p.at(-1)) && lerPergunta(p) !== null) return true;
-  const antesDe = (i) => ANTES_DE_CARRO.has(p[i - 1]);
-  if (p.some((t, i) => t === 'diesel' && antesDe(i)) && !versao.modelo.endsWith(' d')) return true;
-  const temNumero = p.some(ehNumero3);
-  if (!temNumero && p.some((t, i) => t === 'amg' && antesDe(i)) && !/amg/i.test(versao.modelo)) return true;
-  const deAperto = p.some((t) => PALAVRAS_DE_APERTO.has(t));
-  return p.some((t, i) => {
-    if (!ehNumero3(t) || TEM_UNIDADE(p, i) || ehNorma(p, i) || meus.includes(t)) return false;
-    const daBase = ctx.todas.some((v) => numerosDe(v).includes(t));
-    if (daBase) return p[i - 1] !== 'a';
-    return antesDe(i) && !deAperto;
+/** Posições de medida com unidade ("5,5 litros"), norma ("229.51"), viscosidade ("5w30"), pneu ("205 55 r 16") e DOT. */
+function explicados(p) {
+  const ok = new Set();
+  p.forEach((t, i) => {
+    if (TEM_UNIDADE(p, i)) { ok.add(i); if (curto(p[i - 1])) ok.add(i - 1); }
+    if (NORMAS_MB.has(t)) { const k = p[i + 1] === 'ponto' ? i + 2 : i + 1; if (curto(p[k])) ok.add(i).add(k); }
+    if (/^[1-3]\d5$/.test(t) && /^[3-8][05]$/.test(p[i + 1] ?? '')) ok.add(i).add(i + 1).add(p[i + 2] === 'r' ? i + 3 : i + 2);
+    if (t === 'dot' || (t === 'e' && ['litro', 'litros'].includes(p[i - 1]))) ok.add(i + 1); // "6 litros e 300"
+    for (const k of viscosidadeEm(p, i)) ok.add(k);
+  });
+  return ok;
+}
+
+/** Posições dos números que a frase não explica e não são do carro ativo. */
+function numerosSoltos(ctx, { versao, ano }, p) {
+  const meus = new Set([...numerosDe(versao), String(ano).slice(2)]);
+  const ok = explicados(p);
+  const aperto = fala(p, PALAVRAS_DE_APERTO);
+  const medida = falaDeMedida(p);
+  return [...p.keys()].filter((i) => {
+    const t = p[i];
+    if (!/^\d{1,3}$/.test(t) || ok.has(i)) return false;
+    if (meus.has(t)) return DIESEL_DITO.has(p[i + 1]) && !ehDiesel(versao); // "da 200 d", com o C 200 a gasolina
+    const deCarro = DE_CARRO.has(p[i - 1]);
+    if (ehNumero3(t)) return !(aperto && !deCarro && !ehDaBase(ctx, t) && Number(t) <= 200); // "aperta a roda no 150"
+    return deCarro || !medida; // "calibra no 35", "as 4 rodas"
   });
 }
+
+function deOutroCarro(ctx, ativo, p) {
+  const pergunta = lerPergunta(p);
+  const { versao } = ativo;
+  if (FRASE_CORTADA.has(p.at(-1)) && pergunta !== null) return true;
+  const juntoDeCarro = (i) => DE_CARRO.has(p[i - 1]) || EM_CARRO.has(p[i - 1]);
+  const contrario = combustivelContrario(versao);
+  if (p.some((t, i) => t === contrario && (juntoDeCarro(i) || CAMPOS_DO_COMBUSTIVEL.has(pergunta)))) return true;
+  if (!p.some(ehNumero3) && p.some((t, i) => t === 'amg' && juntoDeCarro(i)) && !/amg/i.test(versao.modelo)) return true;
+  return numerosSoltos(ctx, ativo, p).some((i) => {
+    const t = p[i];
+    if (!ehNumero3(t) && !(NUMEROS_AMG.has(t) && !/^\d+$/.test(p[i - 1] ?? ''))) return false; // número pequeno: só leva o nome na frente
+    if (juntoDeCarro(i)) return true;
+    if (ARTIGO_DE_CARRO.has(p[i - 1])) return !falaDeMedida(p);
+    if (!ehNumero3(t)) return false;
+    if (pergunta !== null) return CAMPOS_SEM_MEDIDA.has(pergunta);
+    return ehDaBase(ctx, t) || p.every((x) => /^\d+$/.test(x) || LIGACAO.has(x)); // "seu 200 22", "agora é o 350"
+  });
+}
+
+/** "a 200 leva quanto de óleo", com o A 200 ativo: o "a" deixa o nome fraco, mas é o mesmo carro. Só com esse número na frase. */
+function citaOAtivo({ versao }, p, c) {
+  const [letra, numero] = versao.modelo.toLowerCase().split(' ');
+  const numeros = [...p.keys()].filter((i) => /^\d+$/.test(p[i]));
+  const i = numeros[0];
+  return letra === 'a' && numeros.length === 1 && p[i] === numero && p[i - 1] === 'a' && !['l', 'ele'].includes(p[i - 2])
+    && !DIESEL_DITO.has(p[i + 1]) && !p.includes(combustivelContrario(versao)) && !c.familia && c.series.length === 0;
+}
+
+/** A frase tem algo que não entendo: o nome do carro vai na frente, para o mecânico conferir de qual carro é o número. */
+const temDuvida = (ctx, ativo, p) => p.some((t) => !conhecida(t) || t === combustivelContrario(ativo.versao)) || numerosSoltos(ctx, ativo, p).length > 0;
 
 /**
  * O que a frase faz com o carro. `nota` é a parte do carro na nota da alternativa; `agora` diz que o carro foi dito ou completado agora.
@@ -244,7 +304,10 @@ function lerDoCarro(ctx, estado, p, c) {
   }
 
   const m = mencaoDe(ctx, c, p);
-  if (m?.tipo === 'ambiguo') return { tipo: 'ambiguo', nota: 0, agora: false };
+  if (m?.tipo === 'ambiguo') {
+    if (ativo && citaOAtivo(ativo, p, c)) return { tipo: 'completo', versao: ativo.versao, ano: ativo.ano, nota: 3, agora: true };
+    return { tipo: 'ambiguo', nota: 0, agora: false };
+  }
   if (m?.tipo === 'fora') return { tipo: 'fora', fala: m.fala, pendencia: null, esquece: true, nota: 1, agora: true };
   if (m) {
     const ano = c.ano ?? (pendencia?.tipo === 'modelo' && pendencia.opcoes === null ? pendencia.ano : null);
@@ -256,7 +319,7 @@ function lerDoCarro(ctx, estado, p, c) {
     return { ...resolver(ctx, m.escopo, m.candidatas, ano), nota, agora: true };
   }
 
-  if (ativo && deOutroCarro(ctx, ativo.versao, p)) return { tipo: 'ambiguo', nota: 0, agora: false };
+  if (ativo && deOutroCarro(ctx, ativo, p)) return { tipo: 'ambiguo', nota: 0, agora: false };
 
   // só o ano ("e 2020?")
   const solto = lerAnoDaFrase(p, c);
@@ -340,8 +403,7 @@ function interpretar(ctx, estado, texto) {
   if (!carro) {
     if (pergunta === null) return { nota: 0 };
     if (estado.ativo) {
-      // palavra que não conheço na frase: o carro vai na frente, para o mecânico conferir de qual carro é o número
-      const r = responderDoCarro(ctx, estado.ativo, pergunta, false, estado.velho || p.some((t) => !conhecida(t)));
+      const r = responderDoCarro(ctx, estado.ativo, pergunta, false, estado.velho || temDuvida(ctx, estado.ativo, p));
       return { nota, resposta: r, estado: { ...novo, ultima: r } };
     }
     const fala = estado.pendencia ? estado.pendencia.pergunta : FALAS.semCarro;
