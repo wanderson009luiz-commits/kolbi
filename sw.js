@@ -22,6 +22,8 @@ const ARQUIVOS = [
   './src/voz/ouvir.js',
   './src/tipos.js',
   './src/tela/acordar.js',
+  './src/tela/cartao.js',
+  './src/tela/legenda.js',
   './src/tela/painel.js',
   './icons/icon-192.png',
   './icons/icon-512.png',
