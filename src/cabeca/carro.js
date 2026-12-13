@@ -1,0 +1,172 @@
+// Entender o carro: modelo, ano, série (W206) e motor (M 254) a partir das palavras ouvidas.
+// Na dúvida, devolve null: um carro errado é pior que perguntar de novo.
+
+/** Como o Chrome escreve o nome de cada letra falada. */
+const NOMES_DAS_LETRAS = {
+  g: 'G', ge: 'G', je: 'G',
+  l: 'L', ele: 'L',
+  c: 'C', ce: 'C', se: 'C', ser: 'C', sei: 'C', si: 'C',
+  a: 'A', ah: 'A', ha: 'A',
+  b: 'B', be: 'B',
+  e: 'E',
+  s: 'S', esse: 'S',
+};
+/** Nomes que também são palavras comuns: sozinhos, só valem com um ano na frase. */
+const NOMES_COMUNS = new Set(['a', 'e', 'se', 'ser', 'sei', 'si', 'ah', 'ha', 'esse', 'ele']);
+
+/** Siglas de classe da Mercedes: só a parte de letras, sem número. */
+const SIGLAS = new Set([
+  'A', 'B', 'C', 'E', 'G', 'S', 'V',
+  'GL', 'ML', 'SL', 'CLA', 'CLS', 'CLK', 'GLA', 'GLB', 'GLC', 'GLE', 'GLK', 'GLS', 'SLC', 'SLK', 'SLS',
+  'EQA', 'EQB', 'EQC', 'EQE', 'EQS',
+]);
+const INICIOS = new Set([...SIGLAS].flatMap((s) => Array.from({ length: s.length }, (_, k) => s.slice(0, k + 1))));
+
+const MARCAS_DE_SERIE = new Set(['w', 'h', 'dablio', 'dabliu', 'dublio', 'dabelio', 'dabelu']);
+const MARCAS_DE_MOTOR = new Set(['m', 'eme']);
+const ANO_MIN = 1990;
+const ANO_MAX = 2035;
+
+const ehNumero3 = (t) => /^\d{3}$/.test(t ?? '');
+
+/** Letras que a palavra `t` representa, ou null se não é letra nem sigla. */
+function letrasDe(t) {
+  if (t in NOMES_DAS_LETRAS) return NOMES_DAS_LETRAS[t];
+  if (/^[a-z]{2,3}$/.test(t) && INICIOS.has(t.toUpperCase())) return t.toUpperCase();
+  return null;
+}
+
+/**
+ * Anda para trás a partir de `fim` (índice exclusivo) juntando letras até formar a maior sigla.
+ * @returns {{sigla: string, inicio: number, comum: boolean, incerto: boolean}|null}
+ */
+function siglaAntes(p, fim) {
+  let juntas = '';
+  let melhor = null;
+  for (let j = fim - 1; j >= 0; j--) {
+    const letras = letrasDe(p[j]);
+    if (letras === null) break;
+    juntas = letras + juntas;
+    if (juntas.length > 3) break;
+    if (SIGLAS.has(juntas)) melhor = { sigla: juntas, inicio: j };
+  }
+  if (!melhor) return null;
+  const tokens = p.slice(melhor.inicio, fim);
+  const comum = tokens.every((t) => NOMES_COMUNS.has(t));
+  // um "l" ou "ele" colado antes: pode ser parte de uma sigla que não entendi
+  const colado = p[melhor.inicio - 1];
+  const incerto = colado === 'l' || colado === 'ele';
+  return { ...melhor, comum, incerto };
+}
+
+/** Lê "ano 22", "21/22", "2022"... Devolve o ano-modelo ou null. */
+function lerAnos(p, aceitaDoisDigitos) {
+  const anos = [];
+  let ultimoDe2 = -2;
+  p.forEach((t, i) => {
+    if (/^\d{4}$/.test(t)) {
+      const n = Number(t);
+      if (n >= ANO_MIN && n <= ANO_MAX) anos.push(n);
+    } else if (/^\d{2}$/.test(t) && Number(t) >= 10 && Number(t) <= 35) {
+      const n = 2000 + Number(t);
+      const par = ultimoDe2 === i - 1 && (n === anos[anos.length - 1] || n === anos[anos.length - 1] + 1);
+      if (aceitaDoisDigitos(i) || par) { anos.push(n); ultimoDe2 = i; }
+    }
+  });
+  if (anos.length === 0) return null;
+  const maior = Math.max(...anos);
+  return maior - Math.min(...anos) <= 1 ? maior : null;
+}
+
+/**
+ * @param {string[]} p palavras já normalizadas por `palavras()`
+ * @param {string[]} conhecidos modelos da base, como 'C 200' ou 'GLC 220 d'
+ */
+export function lerCarro(p, conhecidos) {
+  const base = conhecidos.map((nome) => {
+    const [sigla, numero, ...resto] = nome.toLowerCase().split(/\s+/);
+    return { nome, sigla: sigla.toUpperCase(), numero, sufixo: resto.join(' ') };
+  });
+  const siglasConhecidas = new Set(base.map((b) => b.sigla));
+  const temAno = p.some((t) => /^(19|20)\d\d$/.test(t));
+
+  const firmes = []; // cada candidato: {chave, modelo, desconhecido}
+  const comuns = [];
+  let incerto = false;
+  const apoiosDeAno = new Set(); // posições em que um ano de 2 dígitos é aceito
+
+  for (let i = 1; i < p.length; i++) {
+    if (!ehNumero3(p[i])) continue;
+    const s = siglaAntes(p, i);
+    if (!s) continue;
+    if (s.incerto) { incerto = true; continue; }
+    const numero = p[i];
+    const sufixos = base.filter((b) => b.sigla === s.sigla && b.numero === numero);
+    let candidato;
+    let fimDoModelo = i;
+    if (sufixos.length === 0) {
+      candidato = { chave: `${s.sigla} ${numero}`, modelo: null, desconhecido: `${s.sigla} ${numero}` };
+    } else {
+      const dito = sufixos.find((b) => b.sufixo && (p[i + 1] === b.sufixo || (b.sufixo === 'd' && p[i + 1] === 'diesel')));
+      const escolhido = dito ?? (sufixos.length === 1 ? sufixos[0] : null);
+      if (dito) fimDoModelo = i + 1;
+      candidato = escolhido
+        ? { chave: escolhido.nome, modelo: escolhido.nome, desconhecido: null }
+        : { chave: `${s.sigla} ${numero}`, modelo: null, desconhecido: null };
+    }
+    apoiosDeAno.add(fimDoModelo + 1);
+    apoiosDeAno.add(i + 1);
+    const classe = s.comum && p[s.inicio - 1] !== 'classe' ? comuns : firmes;
+    classe.push(candidato);
+  }
+
+  let modelo = null;
+  let desconhecido = null;
+  const escolhidos = firmes.length > 0 ? firmes : (temAno ? comuns : []);
+  const distintos = new Set(escolhidos.map((c) => c.chave));
+  if (distintos.size === 1 && !incerto) {
+    modelo = escolhidos[0].modelo;
+    desconhecido = escolhidos[0].desconhecido;
+  }
+
+  // sem número: "GLA 2021", "classe C"
+  let familia = null;
+  if (escolhidos.length === 0 && !incerto) {
+    const achadas = new Set();
+    for (let fim = 1; fim <= p.length; fim++) {
+      const seguinte = p[fim];
+      if (!(seguinte === undefined || /^(19|20)\d\d$/.test(seguinte))) continue;
+      const s = siglaAntes(p, fim);
+      if (!s || s.incerto || s.comum) continue;
+      const depoisDeClasse = p[s.inicio - 1] === 'classe';
+      if (s.sigla.length === 1 && !depoisDeClasse) continue;
+      achadas.add(s.sigla);
+    }
+    if (achadas.size === 1) {
+      const [sigla] = achadas;
+      if (siglasConhecidas.has(sigla)) familia = sigla;
+      else desconhecido = sigla;
+    }
+  }
+
+  let serie = null;
+  let motor = null;
+  for (let i = 0; i < p.length - 1; i++) {
+    if (!ehNumero3(p[i + 1])) continue;
+    if (MARCAS_DE_SERIE.has(p[i]) && serie === null) serie = p[i + 1];
+    if (MARCAS_DE_MOTOR.has(p[i]) && motor === null) motor = p[i + 1];
+  }
+
+  const ano = lerAnos(p, (i) => {
+    const antes = p[i - 1];
+    return apoiosDeAno.has(i) || antes === 'ano' || antes === 'modelo'
+      || ((antes === 'de' || antes === 'do') && (p[i - 2] === 'ano' || p[i - 2] === 'modelo'));
+  });
+
+  return { modelo, familia, desconhecido, ano, serie, motor };
+}
+
+/** Resposta curta a "de que ano?": 2022, 22, "é de 2021"... */
+export function lerAnoSolto(p) {
+  return lerAnos(p, () => true);
+}

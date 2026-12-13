@@ -8,6 +8,8 @@ const ARQUIVOS = [
   './manifest.webmanifest',
   './src/main.js',
   './src/versao.js',
+  './src/cabeca/carro.js',
+  './src/cabeca/texto.js',
   './src/cerebro/humor.js',
   './src/olhos/desenho.js',
   './src/olhos/expressoes.js',
