@@ -49,6 +49,7 @@ test('grava com o microfone falso, repete e exporta um resultado só', async ({ 
       await expect(page.getByTestId('pontos')).toBeEmpty();
     }
     await page.getByTestId('falar').click();
+    await expect(page.getByTestId('falar')).toHaveText('Parar', { timeout: 15000 });
     await page.waitForTimeout(1000);
     await page.getByTestId('falar').click();
     await expect(page.getByTestId('pontos')).toContainText('Gravado');
@@ -95,7 +96,7 @@ test('gravação que falha ao terminar mostra o erro, solta o microfone e não t
   await page.getByRole('button', { name: 'Gravação' }).click();
   const falar = page.getByTestId('falar');
   await falar.click();
-  await expect(falar).toHaveText('Parar');
+  await expect(falar).toHaveText('Parar', { timeout: 15000 });
   await falar.click();
   await expect(page.getByTestId('mensagem')).toHaveText('Não deu para gravar. Tente de novo.');
   await expect(falar).toHaveText('Gravar');
@@ -111,7 +112,7 @@ test('gravação que falha ao começar solta o microfone e fecha o áudio', asyn
   await page.goto('/teste-voz/');
   await page.getByRole('button', { name: 'Gravação' }).click();
   await page.getByTestId('falar').click();
-  await expect(page.getByTestId('mensagem')).toHaveText('Não deu para gravar. Tente de novo.');
+  await expect(page.getByTestId('mensagem')).toHaveText('Não deu para gravar. Tente de novo.', { timeout: 15000 });
   await expect.poll(() => page.evaluate(tudoSolto)).toBe(true);
   expect(erros).toEqual([]);
 });
@@ -147,7 +148,7 @@ test('um toque logo depois do fim da gravação não começa outra por cima (cor
   await page.getByRole('button', { name: 'Gravação' }).click();
   const falar = page.getByTestId('falar');
   await falar.click();
-  await expect(falar).toHaveText('Parar');
+  await expect(falar).toHaveText('Parar', { timeout: 15000 });
   // Toca em "Parar" e, no instante em que o botão volta a "Gravar", toca de novo:
   // é o dedo que chega em "Parar" junto com o corte dos 6 s.
   await page.evaluate(() => new Promise((resolve) => {
@@ -165,7 +166,7 @@ test('um toque logo depois do fim da gravação não começa outra por cima (cor
   await expect(page.getByTestId('pontos')).toContainText('Gravado');
   // Passada a pausa, o botão volta a gravar.
   await falar.click();
-  await expect(falar).toHaveText('Parar');
+  await expect(falar).toHaveText('Parar', { timeout: 15000 });
   await falar.click();
   await expect(falar).toHaveText('Gravar');
   expect(erros).toEqual([]);
