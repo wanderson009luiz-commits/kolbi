@@ -18,7 +18,10 @@ export function fatorEm(t, { inicio, de, para }) {
   return de + (para - de) * p * p * (3 - 2 * p);
 }
 
-const SELOS = { a_conferir: 'A CONFERIR', confirmado: 'CONFERIDO' };
+const SELOS = {
+  a_conferir: 'A CONFERIR', confirmado: 'CONFERIDO',
+  manual: 'DO MANUAL', ensinado: 'VOCÊ ENSINOU', licao: 'LIÇÃO', passo: 'PROTOCOLO', aviso: 'SEM FONTE', // conversa ao vivo
+};
 
 /**
  * @param {{raiz: HTMLElement, agora?: () => number, relogio?: {setTimeout: Function, clearTimeout: Function}}} opcoes

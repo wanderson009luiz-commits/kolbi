@@ -46,10 +46,10 @@ const simNao = (v) => (v ? 'sim' : 'não');
  *   motor: {definirNivel(n: number): void}, obterBipes: () => ({ligar(sim: boolean): void, ligado(): boolean}|null),
  *   status: () => {telaCheia: boolean, orientacao: boolean, telaLigada: boolean},
  *   fps: () => number, versao: string, escuta?: () => {ouvi: string, motivo: string}, voz?: () => string}} opcoes
- *   `escuta` e `voz` alimentam as linhas Ouvi, Escuta e Voz.
+ *   `escuta` e `voz` alimentam as linhas Ouvi, Escuta e Voz. `aoVivo` diz como está a conversa ao vivo; `ligarAoVivo` pede a aprovação do aparelho.
  * @returns {{abrir(): void, fechar(): void, aberto(): boolean, gravando(): boolean}}
  */
-export function criarPainel({ raiz, humor, motor, obterBipes, status, fps, versao, escuta = () => ({ ouvi: '', motivo: '' }), voz = () => 'nenhuma' }) {
+export function criarPainel({ raiz, humor, motor, obterBipes, status, fps, versao, escuta = () => ({ ouvi: '', motivo: '' }), voz = () => 'nenhuma', aoVivo = () => '', ligarAoVivo = () => {} }) {
   const doc = raiz.ownerDocument;
   const janela = doc.defaultView;
   const detector = detectorTriploToque();
@@ -110,6 +110,8 @@ export function criarPainel({ raiz, humor, motor, obterBipes, status, fps, versa
   const linhaOuvi = linha('ouvi');
   const linhaEscuta = linha('escuta');
   const linhaVoz = linha('voz');
+  const linhaAoVivo = linha('ao-vivo');
+  const botaoAoVivo = botao('Ligar conversa ao vivo', 'ligar-ao-vivo', () => { ligarAoVivo(); atualizar(); });
   const linhaVersao = linha('versao');
   linhaVersao.textContent = `Versão: ${versao}`;
 
@@ -117,7 +119,7 @@ export function criarPainel({ raiz, humor, motor, obterBipes, status, fps, versa
     el('h1', { textContent: 'Painel de testes' }),
     linhaFps, linhaExpressao, grade, blocoNivel, botaoBipes,
     botao('Modo gravação', 'gravacao', () => entrarGravacao()),
-    linhaCheia, linhaPaisagem, linhaLigada, linhaTamanho, linhaOuvi, linhaEscuta, linhaVoz, linhaVersao,
+    linhaCheia, linhaPaisagem, linhaLigada, linhaTamanho, linhaOuvi, linhaEscuta, linhaVoz, linhaAoVivo, botaoAoVivo, linhaVersao,
     botao('Fechar', 'fechar', () => fechar()),
   );
   raiz.append(painel);
@@ -142,6 +144,8 @@ export function criarPainel({ raiz, humor, motor, obterBipes, status, fps, versa
     texto(linhaOuvi, `Ouvi: ${e.ouvi || '—'}`);
     texto(linhaEscuta, `Escuta: ${e.motivo || '—'}`);
     texto(linhaVoz, `Voz: ${voz()}`);
+    texto(linhaAoVivo, `Ao vivo: ${aoVivo() || 'desligado'}`);
+    botaoAoVivo.hidden = aoVivo() !== '';
     texto(linhaTamanho, `Tela: ${janela.innerWidth} × ${janela.innerHeight} px (DPR ${janela.devicePixelRatio})`);
   }
 

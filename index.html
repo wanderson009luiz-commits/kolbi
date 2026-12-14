@@ -3,6 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<!-- O segredo do aparelho mora nesta página: só código daqui roda, e só fala com o servidor do Kolbi e com a IA. -->
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self' https://vldiylyynkgprpfxyyej.supabase.co wss://generativelanguage.googleapis.com; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>Kolbi</title>
 <meta name="theme-color" content="#000000">
 <link rel="manifest" href="./manifest.webmanifest">
@@ -85,8 +87,9 @@
   .cartao-detalhe { font-size: 20px; line-height: 1.25; color: #FFB300; }
   .cartao-detalhe[hidden] { display: none; }
   .cartao-selo { margin: 6px 0; padding: 1px 8px; font-size: 14px; font-weight: 700; line-height: 1.3; border-radius: 4px; }
-  .cartao-selo[data-situacao="a_conferir"] { border: 1px solid #FF4D00; color: #FF4D00; }
-  .cartao-selo[data-situacao="confirmado"] { border: 1px solid #FFB300; background: #FFB300; color: #000; }
+  .cartao-selo[data-situacao="a_conferir"], .cartao-selo[data-situacao="aviso"] { border: 1px solid #FF4D00; color: #FF4D00; }
+  .cartao-selo[data-situacao="confirmado"], .cartao-selo[data-situacao="ensinado"] { border: 1px solid #FFB300; background: #FFB300; color: #000; }
+  .cartao-selo[data-situacao="manual"], .cartao-selo[data-situacao="licao"], .cartao-selo[data-situacao="passo"] { border: 1px solid #C98A00; color: #C98A00; }
   .cartao-fonte { font-size: 14px; line-height: 1.3; color: #C98A00; }
   @keyframes cartao-entra { from { transform: translateX(24px); opacity: 0; } to { transform: none; opacity: 1; } }
   @media (prefers-reduced-motion: reduce) { .cartao { animation: none; } }

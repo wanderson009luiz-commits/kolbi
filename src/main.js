@@ -14,19 +14,23 @@ import { criarConversa } from './cabeca/conversa.js';
 import { criarAtendente } from './cerebro/atendente.js';
 import { VERSAO } from './versao.js';
 import { recarregarAoAtualizar } from './atualizar.js';
+import { criarServidor } from './vivo/servidor.js';
+import { montarVivo } from './vivo/montar.js';
 
 const busca = new URLSearchParams(location.search);
 const motor = criarMotor({ parado: busca.get('parado') === '1' });
 
 /** Criado no toque (som só funciona depois de um gesto); fica null sem Web Audio. */
 let bipes = null;
+/** Conversa ao vivo: só em aparelho aprovado pelo dono. Nos outros, vale o Kolbi de toque. */
+let vivo = null;
 
 // O humor é o dono de data-expressao: cada mudança passa por aqui.
 const humor = criarHumor({
   motor,
   aoMudar: (nome) => {
     document.body.dataset.expressao = nome;
-    if (bipes) bipes.tocar(nome);
+    if (bipes && !vivo) bipes.tocar(nome); // ao vivo, o bipe entraria no microfone aberto
   },
 });
 
@@ -67,7 +71,7 @@ function laco(t) {
   requestAnimationFrame(laco); // pedido antes de desenhar: um erro inesperado não congela o Kolbi
   medidor.registrar(t);
   humor.atualizar();
-  atendente.atualizar();
+  if (vivo) vivo.atualizar(); else atendente.atualizar();
   // Os olhos encolhem para o lado esquerdo quando o cartão abre; o resto da tela fica preto.
   ctx.fillStyle = '#000000';
   ctx.fillRect(0, 0, largura, altura);
@@ -83,6 +87,9 @@ const telaLigada = manterTelaLigada();
 /** O que o último acordar() conseguiu; false até a resposta chegar. */
 let orientacao = false;
 
+const servidor = criarServidor();
+let pedido = ''; // andamento do pedido de aprovação, para o painel
+
 const painel = criarPainel({
   raiz: document.body,
   humor,
@@ -93,36 +100,98 @@ const painel = criarPainel({
   versao: VERSAO,
   escuta: atendente.ultimo,
   voz: voz.situacao,
+  aoVivo: () => (vivo ? [vivo.estado(), vivo.falta(), `${vivo.memoria.todos().length} anotações`].filter(Boolean).join(', ') : pedido),
+  ligarAoVivo: pedirAprovacao,
 });
 if (busca.get('debug') === '1') painel.abrir();
 
 const falar = document.querySelector('[data-teste="falar"]');
 const CANTO_DO_PAINEL_PX = 80;
 const botao = document.querySelector('[data-teste="acordar"]');
-botao.addEventListener('click', () => {
-  // Tudo síncrono dentro do gesto: a ativação do usuário ainda vale para tela cheia e paisagem.
-  try { bipes = criarBipes(new (window.AudioContext || window.webkitAudioContext)()); } catch { bipes = null; }
-  acordar({ telaLigada }).then((r) => { orientacao = r.orientacao; }).catch(() => {});
+
+function mostrarAcordado() {
   botao.hidden = true;
   document.body.dataset.acordado = '1';
-  // Com ?expressao a expressão não muda e a conversa fica desligada.
-  if (!fixa) { falar.hidden = false; atendente.acordar(); }
-}, { once: true });
+  if (!fixa) falar.hidden = false; // com ?expressao a expressão não muda e a conversa fica desligada
+}
+
+const CURTO_MS = 400;
+const AVISOS = { NotAllowedError: 'Preciso do microfone. Libera ele pra mim.', NotFoundError: 'Não achei o microfone.' };
+
+/** Liga o microfone e fica atento. Devolve true quando já está ouvindo e pode falar, sem precisar de toque. */
+async function comecarAoVivo() {
+  vivo ??= montarVivo({ servidor, humor, motor, cartao, legenda, aoMudar: (estado) => { document.body.dataset.vivo = estado; } });
+  try { await vivo.ligar(); } catch (e) {
+    legenda.mostrar(AVISOS[e?.name] ?? 'Não consegui abrir o microfone.', { ms: 8000 });
+    return false;
+  }
+  // Sem toque, o navegador deixa esta promessa esperando para sempre: por isso o prazo.
+  await Promise.race([vivo.soltarSom(), new Promise((ok) => { setTimeout(ok, CURTO_MS); })]).catch(() => {});
+  return vivo.somSolto();
+}
+
+botao.addEventListener('click', () => {
+  // Tudo síncrono dentro do gesto: a ativação do usuário ainda vale para tela cheia e paisagem.
+  try { bipes ??= criarBipes(new (window.AudioContext || window.webkitAudioContext)()); } catch { bipes = null; }
+  acordar({ telaLigada }).then((r) => { orientacao = r.orientacao; }).catch(() => {});
+  if (!fixa && servidor.aprovado()) {
+    comecarAoVivo().then((ouvindo) => { if (ouvindo) mostrarAcordado(); });
+    return;
+  }
+  mostrarAcordado();
+  if (!fixa) atendente.acordar();
+});
 
 falar.addEventListener('click', (e) => {
   bipes?.retomar(); // o Android suspende o áudio
   // O toque no canto é do painel (3 toques); o teclado (detail 0) sempre vale.
   if (e.detail !== 0 && e.clientX <= CANTO_DO_PAINEL_PX && e.clientY <= CANTO_DO_PAINEL_PX) return;
-  atendente.tocar();
+  if (vivo) vivo.tocar(); else atendente.tocar();
 });
 
 // Ao voltar para a página (tela religada, outro app fechado), o áudio precisa ser retomado.
+// Escondido, ele não escuta: o microfone fecha.
 document.addEventListener('visibilitychange', () => {
-  if (document.visibilityState === 'visible') bipes?.retomar();
-  else if (document.body.dataset.acordado) atendente.parar();
+  const visivel = document.visibilityState === 'visible';
+  if (visivel) bipes?.retomar();
+  if (!document.body.dataset.acordado) return;
+  if (vivo) { if (visivel) comecarAoVivo(); else vivo.desligar(); }
+  else if (!visivel) atendente.parar();
 });
 
-// Versão nova assume sozinha e, com ele dormindo, a página recarrega.
-recarregarAoAtualizar({ podeRecarregar: () => document.body.dataset.acordado !== '1', recarregar: () => location.reload() });
+/** Pede a aprovação deste aparelho e espera: o código aparece no painel. */
+async function pedirAprovacao() {
+  if (!pedido) pedido = 'pedindo…';
+  const r = await servidor.parear({ nome: navigator.userAgent.slice(0, 60) }).catch((e) => ({ estado: e.message }));
+  if (r.estado === 'aprovado') { location.reload(); return; }
+  pedido = r.estado === 'esperando' ? `esperando aprovação, código ${r.codigo}` : `não deu (${r.estado})`;
+  setTimeout(pedirAprovacao, 5000);
+}
+
+/** Convite no endereço aprova este aparelho uma vez e some da barra. Aprovado e com o microfone liberado, começa sozinho. */
+async function comecarSozinho() {
+  const convite = new URLSearchParams(location.hash.slice(1)).get('convite');
+  if (convite) {
+    history.replaceState(null, '', location.pathname + location.search);
+    await servidor.parear({ convite, nome: navigator.userAgent.slice(0, 60) }).catch(() => {});
+  }
+  if (fixa || !servidor.aprovado()) return;
+  const permissao = await navigator.permissions?.query({ name: 'microphone' }).catch(() => null);
+  if (!window.KolbiNativo && permissao?.state !== 'granted') return; // o pedido de permissão vem no toque
+  if (await comecarAoVivo()) mostrarAcordado();
+}
+comecarSozinho();
+
+// Versão nova assume sozinha e a página recarrega com ele dormindo ou, ao vivo, quando ele fica à toa.
+recarregarAoAtualizar({
+  podeRecarregar: () => (vivo ? vivo.ocioso() : document.body.dataset.acordado !== '1'),
+  recarregar: () => location.reload(),
+  insistirMs: servidor.aprovado() ? 30000 : 0,
+});
 // Guarda o app no aparelho para abrir sem internet. Falha no registro não é erro para o Kolbi.
-if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
+// Ligado o dia todo, ele mesmo procura versão nova de meia em meia hora.
+if ('serviceWorker' in navigator) {
+  navigator.serviceWorker.register('./sw.js')
+    .then((registro) => setInterval(() => registro.update().catch(() => {}), 30 * 60 * 1000))
+    .catch(() => {});
+}

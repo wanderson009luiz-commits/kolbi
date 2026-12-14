@@ -1,7 +1,8 @@
 // Só tipos (JSDoc), para o editor; não faz nada na execução.
 
 /** @typedef {'neutro'|'curioso'|'feliz'|'susto'|'parafusadeira'|'entendi'|'sono'|'conta-giros'|'ouvindo'|'pensando'|'falando'} NomeExpressao */
-/** @typedef {'a_conferir'|'confirmado'} Situacao */
+/** As duas primeiras são da base; as outras, da conversa ao vivo.
+ * @typedef {'a_conferir'|'confirmado'|'manual'|'ensinado'|'licao'|'passo'|'aviso'} Situacao */
 /** @typedef {'oleo'|'norma'|'tanque'|'roda'|'pneu'|'freio'|'arrefecimento'} Campo */
 /** @typedef {{titulo: string, url: string}} Fonte */
 /** Uma versão vendida no Brasil. `ate: null` = ainda à venda. `fontes`: 1 a 3 chaves de FONTES; a primeira é a que aparece na tela.

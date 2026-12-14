@@ -1,7 +1,7 @@
 // Service worker do Kolbi: guarda o app no aparelho e abre sem internet.
 // O endereço é dividido com outros apps: o activate só apaga caches kolbi-* e o fetch só olha o próprio.
 // Toda publicação sobe VERSAO aqui e em src/versao.js; sem isso, o A54 continua com o cache velho.
-const VERSAO = '0.2.1';
+const VERSAO = '0.3.0';
 const CACHE = `kolbi-${VERSAO}`;
 const ARQUIVOS = [
   './',
@@ -17,6 +17,7 @@ const ARQUIVOS = [
   './src/cabeca/falas.js',
   './src/cabeca/papo.js',
   './src/cabeca/perguntas.js',
+  './src/cabeca/protocolo.js',
   './src/cabeca/texto.js',
   './src/cerebro/atendente.js',
   './src/cerebro/humor.js',
@@ -25,6 +26,21 @@ const ARQUIVOS = [
   './src/olhos/forma.js',
   './src/olhos/motor.js',
   './src/som/bipes.js',
+  './src/vivo/altofalante.js',
+  './src/vivo/aparelho.js',
+  './src/vivo/camera.js',
+  './src/vivo/captura.worklet.js',
+  './src/vivo/detector.js',
+  './src/vivo/ferramentas.js',
+  './src/vivo/instrucao.js',
+  './src/vivo/memoria.js',
+  './src/vivo/microfone.js',
+  './src/vivo/montar.js',
+  './src/vivo/pcm.js',
+  './src/vivo/servidor.js',
+  './src/vivo/sessao.js',
+  './src/vivo/vigia.js',
+  './src/vivo/vivo.js',
   './src/voz/falar.js',
   './src/voz/ouvir.js',
   './src/tipos.js',
@@ -45,26 +61,11 @@ self.addEventListener('install', (evento) => {
   );
 });
 
-// A 0.1.0 aberta no aparelho não tem a recarga automática: quem vem dela é recarregado daqui, uma vez.
-const SEM_RECARGA_PROPRIA = 'kolbi-0.1.0';
-
-// O Chrome só deixa navegar as janelas depois que a ativação termina: por isso o prazo, fora do waitUntil.
-const DEPOIS_DE_ATIVAR_MS = 300;
-
-function recarregarJanelas() {
-  return self.clients.matchAll({ type: 'window' })
-    .then((janelas) => Promise.all(janelas.map((j) => j.navigate(j.url).catch(() => {}))))
-    .catch(() => {});
-}
-
 self.addEventListener('activate', (evento) => {
   evento.waitUntil(
-    caches.keys().then((nomes) => {
-      const veioDaSemRecarga = nomes.includes(SEM_RECARGA_PROPRIA);
-      return Promise.all(nomes.filter((n) => n.startsWith('kolbi-') && n !== CACHE).map((n) => caches.delete(n)))
-        .then(() => self.clients.claim())
-        .then(() => { if (veioDaSemRecarga) setTimeout(recarregarJanelas, DEPOIS_DE_ATIVAR_MS); });
-    }),
+    caches.keys()
+      .then((nomes) => Promise.all(nomes.filter((n) => n.startsWith('kolbi-') && n !== CACHE).map((n) => caches.delete(n))))
+      .then(() => self.clients.claim()),
   );
 });
 

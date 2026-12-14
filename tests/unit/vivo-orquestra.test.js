@@ -1,0 +1,290 @@
+import { it, expect, vi, beforeEach } from 'vitest';
+import { criarVivo, NOME, PRE_ROLO, QUIETO_MS, SEM_RESPOSTA_MS } from '../../src/vivo/vivo.js';
+import { criarVigia } from '../../src/vivo/vigia.js';
+
+let t; let p; let vivo; let linhas;
+const Q = new Int16Array(512);
+const respirar = async () => { for (let i = 0; i < 6; i++) await Promise.resolve(); };
+
+beforeEach(() => {
+  t = 1000; linhas = [];
+  let expressao = 'neutro';
+  p = {
+    servidor: { passe: vi.fn(async () => ({ passe: 'p', modelo: 'gemini-4-live' })), encherBolso: vi.fn(async () => {}) },
+    microfone: { ligar: vi.fn(async () => {}), desligar: vi.fn() },
+    altofalante: { ate: 0, tocar: vi.fn(() => { p.altofalante.ate = t + 1000; }), parar: vi.fn(() => { p.altofalante.ate = 0; }), falando: () => t < p.altofalante.ate, nivel: () => 0.5 },
+    detector: { fala: false, ouvir: () => ({ fala: p.detector.fala }), exigir: vi.fn() },
+    abrirSessao: vi.fn(({ ao, setup }) => {
+      const linha = { ao, setup, som: vi.fn(), pausa: vi.fn(), texto: vi.fn(), foto: vi.fn(), responder: vi.fn(), fechar: vi.fn() };
+      linhas.push(linha);
+      return linha;
+    }),
+    montarSetup: vi.fn((o) => o),
+    executar: vi.fn(async () => ({ feito: true })),
+    vigia: criarVigia(),
+    humor: { mostrar: vi.fn((n) => { expressao = n; }), atual: () => expressao },
+    motor: { definirNivel: vi.fn(), definirOlhar: vi.fn() },
+    cartao: { mostrar: vi.fn(), visivel: () => false },
+    legenda: { mostrar: vi.fn() },
+    agora: () => t,
+  };
+  vivo = criarVivo(p);
+});
+
+const ouvir = (n, fala = false) => { p.detector.fala = fala; for (let i = 0; i < n; i++) { t += 32; vivo.quadro(Q); vivo.atualizar(); } };
+const passar = (ms) => { p.detector.fala = false; for (let i = 0; i < ms; i += 100) { t += 100; vivo.quadro(Q); vivo.atualizar(); } };
+const linha = () => linhas.at(-1);
+async function conversar() {
+  await vivo.ligar();
+  ouvir(60); ouvir(3, true);
+  await respirar();
+  linha().ao.pronto();
+}
+
+it('sem toque: a voz abre a linha e o começo da frase vai junto', async () => {
+  await vivo.ligar();
+  expect(vivo.estado()).toBe('atento');
+  ouvir(100);
+  expect(p.abrirSessao).not.toHaveBeenCalled();
+  ouvir(1, true);
+  expect(vivo.estado()).toBe('abrindo');
+  await respirar();
+  ouvir(10, true);
+  expect(linha().som).not.toHaveBeenCalled();
+  linha().ao.pronto();
+  expect(vivo.estado()).toBe('conversa');
+  expect(linha().som).toHaveBeenCalledTimes(PRE_ROLO + 10);
+  expect(p.humor.atual()).toBe('ouvindo');
+});
+
+it('fora da conversa nenhum som sai do aparelho', async () => {
+  await vivo.ligar();
+  ouvir(2000);
+  expect(p.servidor.passe).not.toHaveBeenCalled();
+  expect(linhas).toHaveLength(0);
+});
+
+it('enquanto ele fala não se ouve; depois volta a ouvir', async () => {
+  await conversar();
+  linha().som.mockClear();
+  linha().ao.som(Q, 24000);
+  ouvir(10, true);
+  expect(p.humor.atual()).toBe('falando');
+  expect(linha().som).not.toHaveBeenCalled();
+  expect(linha().pausa).toHaveBeenCalledTimes(1);
+  linha().ao.fimDaVez();
+  passar(2000);
+  expect(linha().som).toHaveBeenCalled();
+  expect(p.humor.atual()).toBe('ouvindo');
+});
+
+it('internet engasga no meio da fala: a vez continua sendo dele', async () => {
+  await conversar();
+  linha().ao.som(Q, 24000);
+  passar(1500); // o som acabou, mas ele não terminou a frase
+  linha().som.mockClear();
+  ouvir(5);
+  expect(linha().som).not.toHaveBeenCalled();
+});
+
+it('papo dos outros: fecha calado, esquece a linha e fica mais exigente', async () => {
+  await conversar();
+  linha().ao.retomada('h1');
+  passar(SEM_RESPOSTA_MS + 200);
+  expect(vivo.estado()).toBe('atento');
+  expect(linha().fechar).toHaveBeenCalled();
+  expect(p.detector.exigir).toHaveBeenLastCalledWith(2);
+  ouvir(2, true);
+  await respirar();
+  expect(linha().setup.retomar).toBeNull();
+});
+
+it('conversa de verdade: espera mais e retoma de onde parou', async () => {
+  await conversar();
+  linha().ao.retomada('h1');
+  linha().ao.som(Q, 24000);
+  linha().ao.fimDaVez();
+  passar(SEM_RESPOSTA_MS + 5000);
+  expect(vivo.estado()).toBe('conversa');
+  passar(QUIETO_MS);
+  expect(vivo.estado()).toBe('atento');
+  expect(p.detector.exigir).toHaveBeenLastCalledWith(0);
+  ouvir(2, true);
+  await respirar();
+  expect(linha().setup.retomar).toBe('h1');
+});
+
+it('chamado pelo nome e a IA muda: cutuca uma vez só', async () => {
+  await conversar();
+  linha().ao.voce('Colby, anota aí');
+  passar(2500);
+  expect(linha().texto).not.toHaveBeenCalled();
+  passar(1000);
+  expect(linha().texto).toHaveBeenCalledTimes(1);
+  expect(linha().texto.mock.calls[0][0]).toContain('Colby, anota aí');
+  passar(5000);
+  expect(linha().texto).toHaveBeenCalledTimes(1);
+});
+
+it('respondeu a tempo ou não era com ele: não cutuca', async () => {
+  await conversar();
+  linha().ao.voce('Kolbi, tudo bem?');
+  passar(1000);
+  linha().ao.som(Q, 24000);
+  linha().ao.fimDaVez();
+  passar(6000);
+  linha().ao.voce('E o almoço hoje?');
+  passar(6000);
+  expect(linha().texto).not.toHaveBeenCalled();
+});
+
+it('o nome dele do jeito que a transcrição escreve', () => {
+  for (const s of ['Kolbi, oi', 'Colby anota', 'Calpe', 'Kaubi', 'Cobe, quanto', 'calbe carro novo', 'Calbi. Qual', 'ô Corbi', 'Qualb, anota aí']) expect(NOME.test(s), s).toBe(true);
+  for (const s of ['não cabe aqui', 'cobre o banco', 'a Kombi chegou', 'deu um golpe', 'copo', 'cabo solto', 'o carro subiu', 'qual é', 'qual bomba']) expect(NOME.test(s), s).toBe(false);
+});
+
+it('ferramenta: executa, devolve e, se ele ficar mudo, cobra o resultado', async () => {
+  await conversar();
+  p.executar.mockResolvedValueOnce({ diga: '6,6 litros' });
+  await linha().ao.ferramentas([{ id: 'a', name: 'consultar_carro', args: { modelo: 'C 200' } }]);
+  expect(p.executar).toHaveBeenCalledWith('consultar_carro', { modelo: 'C 200' });
+  expect(linha().responder).toHaveBeenCalledWith([{ id: 'a', name: 'consultar_carro', response: { diga: '6,6 litros' } }]);
+  passar(3200);
+  expect(linha().texto).toHaveBeenCalledTimes(1);
+  linha().texto.mockClear();
+  await linha().ao.ferramentas([{ id: 'b', name: 'cara', args: { nome: 'feliz' } }]);
+  passar(5000);
+  expect(linha().texto).not.toHaveBeenCalled();
+});
+
+it('número sem fonte: cartão de aviso e correção falada', async () => {
+  await conversar();
+  linha().ao.ele('Leva uns 7 litros.');
+  linha().ao.fimDaVez();
+  expect(p.cartao.mostrar).toHaveBeenCalledWith(expect.objectContaining({ situacao: 'aviso', valor: '7' }));
+  expect(linha().texto.mock.calls[0][0]).toContain('não está confirmado');
+});
+
+it('mandou dormir: termina o tchau, fecha e os olhos dormem, mas a voz acorda', async () => {
+  await conversar();
+  p.executar.mockImplementationOnce(async () => { vivo.dormir(); return { feito: true }; });
+  await linha().ao.ferramentas([{ id: 'a', name: 'encerrar_conversa', args: {} }]);
+  linha().ao.som(Q, 24000);
+  linha().ao.fimDaVez();
+  passar(1000);
+  expect(vivo.estado()).toBe('conversa');
+  passar(4000);
+  expect(vivo.estado()).toBe('atento');
+  expect(p.humor.atual()).toBe('sono');
+  passar(8000);
+  ouvir(2, true);
+  expect(vivo.estado()).toBe('abrindo');
+});
+
+it('linha caiu no meio: volta sozinha; caindo sem parar, desiste e espera', async () => {
+  await conversar();
+  linha().ao.som(Q, 24000);
+  linha().ao.retomada('h1');
+  for (let i = 0; i < 3; i++) {
+    linha().ao.fechou('caiu 1006');
+    await respirar();
+    expect(linha().setup.retomar).toBe('h1');
+    linha().ao.pronto();
+  }
+  linha().ao.fechou('caiu 1006');
+  expect(vivo.estado()).toBe('atento');
+  expect(p.legenda.mostrar).toHaveBeenCalled();
+  const antes = linhas.length;
+  ouvir(5, true);
+  expect(linhas).toHaveLength(antes);
+});
+
+it('a linha guardada não volta: começa outra sem perder a frase', async () => {
+  await conversar();
+  linha().ao.som(Q, 24000); linha().ao.fimDaVez(); linha().ao.retomada('velha');
+  passar(QUIETO_MS + 2000);
+  ouvir(60); ouvir(5, true);
+  await respirar();
+  expect(linha().setup.retomar).toBe('velha');
+  linha().ao.fechou('recusou 1008');
+  await respirar();
+  expect(linha().setup.retomar).toBeNull();
+  linha().ao.pronto();
+  expect(linha().som.mock.calls.length).toBeGreaterThanOrEqual(PRE_ROLO);
+});
+
+it('aviso do servidor de que vai fechar: troca de linha quando ninguém fala', async () => {
+  await conversar();
+  linha().ao.retomada('h2');
+  linha().ao.vaiFechar();
+  const antes = linhas.length;
+  ouvir(30, true);
+  expect(linhas).toHaveLength(antes);
+  passar(1000);
+  await respirar();
+  expect(linhas).toHaveLength(antes + 1);
+  expect(linha().setup.retomar).toBe('h2');
+});
+
+it('sem internet: avisa, espera e tenta de novo depois', async () => {
+  await vivo.ligar();
+  p.servidor.passe.mockRejectedValueOnce(new Error('sem-internet'));
+  ouvir(2, true);
+  await respirar();
+  expect(vivo.estado()).toBe('atento');
+  expect(p.legenda.mostrar).toHaveBeenCalledWith('Estou sem internet.', expect.anything());
+  ouvir(3, true);
+  expect(p.servidor.passe).toHaveBeenCalledTimes(1);
+  passar(4000);
+  ouvir(2, true);
+  expect(p.servidor.passe).toHaveBeenCalledTimes(2);
+});
+
+it('toque: corta a fala, chama e encerra', async () => {
+  await vivo.ligar();
+  vivo.tocar();
+  await respirar();
+  linha().ao.pronto();
+  expect(linha().texto.mock.calls[0][0]).toContain('tocou em você');
+  linha().ao.som(Q, 24000);
+  vivo.tocar();
+  expect(p.altofalante.parar).toHaveBeenCalled();
+  linha().ao.som(Q, 24000);
+  expect(p.altofalante.tocar).toHaveBeenCalledTimes(1);
+  linha().ao.fimDaVez();
+  vivo.tocar();
+  expect(vivo.estado()).toBe('atento');
+});
+
+it('trocar de voz abre outra linha, sem a antiga', async () => {
+  await conversar();
+  linha().ao.retomada('h1');
+  p.executar.mockImplementationOnce(async () => { vivo.trocarVoz(); return { feito: true }; });
+  await linha().ao.ferramentas([{ id: 'a', name: 'mudar_voz', args: {} }]);
+  await respirar();
+  expect(linha().setup.retomar).toBeNull();
+  linha().ao.pronto();
+  expect(linha().texto.mock.calls[0][0]).toContain('trocar de voz');
+});
+
+it('desligar para tudo; acontecimento atrasado da linha velha é ignorado', async () => {
+  await conversar();
+  const velha = linha();
+  vivo.desligar();
+  expect(velha.fechar).toHaveBeenCalled();
+  expect(p.microfone.desligar).toHaveBeenCalled();
+  velha.ao.som(Q, 24000); velha.ao.fechou('x');
+  expect(p.altofalante.tocar).not.toHaveBeenCalled();
+  expect(vivo.estado()).toBe('desligado');
+});
+
+it('com detector de nome, só "Kolbi" abre a linha', async () => {
+  const nome = { chamou: false, ouvir: () => nome.chamou };
+  vivo = criarVivo({ ...p, nome });
+  await vivo.ligar();
+  ouvir(50, true);
+  expect(vivo.estado()).toBe('atento');
+  nome.chamou = true;
+  ouvir(1, true);
+  expect(vivo.estado()).toBe('abrindo');
+});
