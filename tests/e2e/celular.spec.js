@@ -7,6 +7,8 @@ import { coletarErros } from './ajuda.js';
 // O app libera o som sem toque, como aqui.
 test.use({ launchOptions: { args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'] } });
 
+test.setTimeout(90000); // o ouvido do nome tem 19 MB para ligar
+
 const FUNCAO = 'https://vldiylyynkgprpfxyyej.supabase.co/functions/v1/kolbi-ia';
 const estado = (page) => page.evaluate(() => document.body.dataset.vivo);
 
