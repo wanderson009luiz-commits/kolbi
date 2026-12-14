@@ -29,6 +29,8 @@ async function passo(nome, fazer) {
 }
 const conferir = (certo, oque) => { if (!certo) throw new Error(oque); };
 const naCasa = () => ate('o Kolbi na frente', () => naFrente() === TELA, 60000);
+/** Logo depois de ligar, o Android recria a tela uma vez, e a página cai no meio da pergunta: espera a mesma página durar. */
+const assentar = () => ate('a página assentar', async () => { const nasceu = await naPagina('performance.timeOrigin'); await esperar(6000); return nasceu && await naPagina('performance.timeOrigin') === nasceu; }, 120000);
 const peloIcone = () => sh(`monkey -p ${PACOTE} -c android.intent.category.LAUNCHER 1`);
 const telaInicial = () => sh('cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME').split('\n').at(-1).trim();
 
@@ -124,7 +126,7 @@ try {
     await ate('o celular ligar', () => sh('getprop sys.boot_completed') === '1', 240000);
     await naCasa();
     await ate('trancar depois de ligar', async () => (await situacao()).trancado, 90000);
-    await esperar(3000);
+    await assentar();
     foto(join(SAIDA, 'depois-de-ligar.png'));
   });
 
@@ -151,7 +153,6 @@ try {
   });
   await passo('sem ser dono, como tela inicial: pelo ícone e pelo Início há um Kolbi só', async () => {
     adb('install', '-r', '-g', APK);
-    const era = telaInicial();
     const umSo = async (como) => {
       await naCasa();
       await ate(`um Kolbi só ${como}`, async () => (await paginas()).length === 1);
@@ -162,6 +163,7 @@ try {
     peloIcone();
     await umSo('pelo ícone');
     sh(`cmd package set-home-activity ${TELA}`);
+    conferir(telaInicial() === TELA, `a tela inicial é ${telaInicial()}`);
     for (let i = 0; i < 2; i++) {
       sh('input keyevent KEYCODE_HOME');
       await umSo('pelo Início');
@@ -172,9 +174,6 @@ try {
       peloIcone();
       await umSo('pelo ícone, já sendo a tela inicial');
     }
-    sh(`cmd package set-home-activity ${era}`);
-    conferir(telaInicial() === era, `a tela inicial ficou ${telaInicial()}`);
-    return era;
   });
   console.log('TUDO CERTO');
 } finally {
