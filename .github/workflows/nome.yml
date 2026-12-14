@@ -1,0 +1,44 @@
+# Monta o ouvido que reconhece a palavra "Kolbi" dentro do aparelho (sherpa-onnx, licença Apache 2.0).
+# Só roda quando este arquivo muda; o resultado vai para src/nome/ e fica guardado no repositório.
+name: ouvido do nome
+
+on:
+  push:
+    paths: ['.github/workflows/nome.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  SHERPA: v2.0.4
+  MODELO: sherpa-onnx-kws-zipformer-zh-en-3M-2025-12-20
+  EMSDK: 4.0.23
+
+jobs:
+  montar:
+    runs-on: ubuntu-latest
+    steps:
+      - run: git clone -q --depth 1 --branch "$SHERPA" https://github.com/k2-fsa/sherpa-onnx.git
+      - run: |
+          git clone -q --depth 1 https://github.com/emscripten-core/emsdk.git
+          ./emsdk/emsdk install "$EMSDK" && ./emsdk/emsdk activate "$EMSDK"
+      - name: Modelo
+        run: |
+          curl -sSfL "https://github.com/k2-fsa/sherpa-onnx/releases/download/kws-models/$MODELO.tar.bz2" | tar xj
+          A=sherpa-onnx/wasm/kws/assets
+          cp "$MODELO/encoder-epoch-13-avg-2-chunk-8-left-64.int8.onnx" $A/encoder.onnx
+          cp "$MODELO/decoder-epoch-13-avg-2-chunk-8-left-64.onnx" $A/decoder.onnx
+          cp "$MODELO/joiner-epoch-13-avg-2-chunk-8-left-64.int8.onnx" $A/joiner.onnx
+          cp "$MODELO/tokens.txt" $A/tokens.txt
+          rm -f $A/README.md; ls -la $A
+      - name: Montar
+        run: |
+          source emsdk/emsdk_env.sh
+          cd sherpa-onnx
+          sed -i 's/decoder-epoch-12-avg-2-chunk-16-left-64.onnx/decoder.onnx/g; s/INITIAL_MEMORY=512MB/INITIAL_MEMORY=64MB/; s/-sSTACK_SIZE=10485760/-sSTACK_SIZE=4194304 -sENVIRONMENT=worker/' wasm/kws/CMakeLists.txt
+          ./build-wasm-simd-kws.sh
+          ls -la build-wasm-simd-kws/install/bin/wasm
+          cp LICENSE build-wasm-simd-kws/install/bin/wasm/
+      - uses: actions/upload-artifact@v7
+        with: { name: nome, path: sherpa-onnx/build-wasm-simd-kws/install/bin/wasm }
