@@ -1,4 +1,4 @@
-// Cartão do número: título, rótulo, valor grande, detalhe, selo de situação e fonte, no lado direito.
+// Cartão do número: título, rótulo, valor grande (ou uma lista), detalhe, selo de situação e fonte, no lado direito.
 // Some sozinho em CARTAO_MS (evita marca na tela OLED). Todo texto entra por textContent.
 
 export const CARTAO_MS = 20000;
@@ -7,6 +7,7 @@ const TRANSICAO_MS = 300;
 const VALOR_MAXIMO_PX = 100;
 const VALOR_MINIMO_PX = 32;
 const VALOR_PASSO_PX = 4;
+const LISTA_PX = [24, 21, 18, 16, 14]; // a maior letra em que a lista cabe na altura da tela
 
 /**
  * Fator (escala dos olhos) no instante t: de `de` a `para` em TRANSICAO_MS, suave e sem passar dos dois.
@@ -20,7 +21,7 @@ export function fatorEm(t, { inicio, de, para }) {
 
 const SELOS = {
   a_conferir: 'A CONFERIR', confirmado: 'CONFERIDO',
-  manual: 'DO MANUAL', ensinado: 'VOCÊ ENSINOU', licao: 'LIÇÃO', passo: 'PROTOCOLO', aviso: 'SEM FONTE', // conversa ao vivo
+  manual: 'DO MANUAL', ensinado: 'VOCÊ ENSINOU', licao: 'LIÇÃO', passo: 'PROTOCOLO', aviso: 'SEM FONTE', internet: 'DA INTERNET', agenda: 'AGENDA', // conversa ao vivo
 };
 
 /**
@@ -40,10 +41,11 @@ export function criarCartao({ raiz, agora = () => performance.now(), relogio = g
   const titulo = el('cartao-titulo');
   const rotulo = el('cartao-rotulo');
   const valor = el('cartao-valor');
+  const lista = el('cartao-lista');
   const detalhe = el('cartao-detalhe');
   const selo = el('cartao-selo');
   const fonte = el('cartao-fonte');
-  const caixa = el('cartao', [titulo, rotulo, valor, detalhe, selo, fonte]);
+  const caixa = el('cartao', [titulo, rotulo, valor, lista, detalhe, selo, fonte]);
   caixa.setAttribute('role', 'status');
   caixa.hidden = true;
   raiz.append(caixa);
@@ -67,10 +69,31 @@ export function criarCartao({ raiz, agora = () => performance.now(), relogio = g
     valor.style.whiteSpace = 'normal';
   }
 
+  function ajustarLista() {
+    for (const px of LISTA_PX) {
+      lista.style.fontSize = `${px}px`;
+      if (caixa.scrollHeight <= caixa.clientHeight) return;
+    }
+    const linhas = [...lista.children];
+    while (linhas.length > 1 && caixa.scrollHeight > caixa.clientHeight) { // não coube nem na letra menor: diz quantas faltaram
+      linhas.pop().remove();
+      linhas.at(-1).textContent = `e mais ${lista.dataset.total - linhas.length + 1}`;
+    }
+  }
+
   function mostrar(c) {
     titulo.textContent = c.titulo;
     rotulo.textContent = c.rotulo;
     valor.textContent = c.valor;
+    valor.hidden = !c.valor;
+    lista.hidden = !c.linhas?.length;
+    lista.dataset.total = c.linhas?.length ?? 0;
+    lista.replaceChildren(...(c.linhas ?? []).map(({ texto, feito }) => {
+      const linha = doc.createElement('div');
+      linha.textContent = texto;
+      if (feito) linha.dataset.feito = '';
+      return linha;
+    }));
     detalhe.textContent = c.detalhe;
     detalhe.hidden = !c.detalhe;
     selo.textContent = SELOS[c.situacao] ?? SELOS.a_conferir;
@@ -78,7 +101,8 @@ export function criarCartao({ raiz, agora = () => performance.now(), relogio = g
     fonte.textContent = c.fonte;
     const jaAberto = aberto;
     caixa.hidden = false;
-    ajustarValor();
+    if (c.valor) ajustarValor();
+    if (!lista.hidden) ajustarLista();
     aberto = true;
     raiz.dataset.cartao = '';
     if (!jaAberto) mudarFator(FATOR_COM_CARTAO);

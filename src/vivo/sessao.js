@@ -52,8 +52,10 @@ export function abrirSessao({ passe, setup, ao, Soquete = globalThis.WebSocket, 
     /** O microfone vai parar de mandar: o servidor não fica esperando o resto da frase. */
     pausa: () => mandar({ realtimeInput: { audioStreamEnd: true } }),
     texto: (t) => mandar({ realtimeInput: { text: t } }),
-    foto: (base64) => mandar({ realtimeInput: { video: { data: base64, mimeType: 'image/jpeg' } } }),
-    responder: (functionResponses) => mandar({ toolResponse: { functionResponses } }),
+    /** `imagem` (JPEG em base64) na resposta de uma ferramenta vai como foto, não como texto. */
+    responder: (respostas) => mandar({ toolResponse: { functionResponses: respostas.map(({ response: { imagem, ...response }, ...r }) => ({
+      ...r, response, ...(imagem ? { parts: [{ inlineData: { mimeType: 'image/jpeg', data: imagem } }] } : {}),
+    })) } }),
     fechar: () => terminar('fechei'),
   };
 }

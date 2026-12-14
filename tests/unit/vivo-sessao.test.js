@@ -30,14 +30,17 @@ it('manda a configuração primeiro e nada antes do pronto', () => {
   s.som(new Int16Array(4));
   expect(ws.enviados).toEqual([{ setup: { model: 'models/x' } }]);
   ws.chega({ setupComplete: {} });
-  s.som(new Int16Array(4)); s.texto('oi'); s.foto('abc'); s.pausa(); s.responder([{ id: '1' }]);
+  s.som(new Int16Array(4)); s.texto('oi'); s.pausa();
+  s.responder([{ id: '1', name: 'anotar', response: { anotado: true } }, { id: '2', name: 'olhar', response: { imagem: 'abc', responda: 'diga' } }]);
   expect(fatos).toEqual([['pronto']]);
   expect(ws.enviados.slice(1)).toEqual([
     { realtimeInput: { audio: { data: expect.any(String), mimeType: 'audio/pcm;rate=16000' } } },
     { realtimeInput: { text: 'oi' } },
-    { realtimeInput: { video: { data: 'abc', mimeType: 'image/jpeg' } } },
     { realtimeInput: { audioStreamEnd: true } },
-    { toolResponse: { functionResponses: [{ id: '1' }] } },
+    { toolResponse: { functionResponses: [
+      { id: '1', name: 'anotar', response: { anotado: true } },
+      { id: '2', name: 'olhar', response: { responda: 'diga' }, parts: [{ inlineData: { mimeType: 'image/jpeg', data: 'abc' } }] }, // a foto junto: à parte, a IA não a vê a tempo
+    ] } },
   ]);
 });
 

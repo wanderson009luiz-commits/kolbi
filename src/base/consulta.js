@@ -20,6 +20,9 @@ export function criarConsulta({ base = BASE_REAL, anoAtual = new Date().getFullY
         && (ano === null || (v.de <= ano && ano <= (v.ate ?? anoAtual + 1))));
     },
 
+    /** "254": as versões com motor M 254 ou OM 254. */
+    versoesDoMotor: (digitos) => VERSOES.filter((v) => v.motor.replace(/\D/g, '').startsWith(digitos)),
+
     /** A linha que cita o modelo vence a linha da série inteira. */
     dadoDe(versao, ano, campo) {
       const candidatos = DADOS.filter((d) => d.serie === versao.serie && d.campo === campo && valeNoAno(d, ano)

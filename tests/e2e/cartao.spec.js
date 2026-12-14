@@ -106,6 +106,42 @@ for (const tamanho of [{ width: 891, height: 411 }, { width: 640, height: 360 }]
   }
 }
 
+const AGENDA = {
+  titulo: 'Agenda', rotulo: 'Hoje · 7 para fazer', valor: '', detalhe: '', fonte: 'O que você me ditou', situacao: 'agenda',
+  linhas: [
+    ['GLB: revisão e 1 litro de óleo', true], ['CLA: alinhamento'], ['GLA: revisão B'], ['Classe A: troca de peça'], ['GLC: câmera de ré não funciona'],
+    ['AMG: recall'], ['GLC: revisão'], ['GLC: ruído no ar-condicionado ao ligar'],
+  ].map(([texto, feito = false]) => ({ texto, feito })),
+};
+
+for (const tamanho of [{ width: 891, height: 411 }, { width: 780, height: 360 }, { width: 640, height: 360 }]) {
+  test(`agenda de oito carros cabe inteira em ${tamanho.width}×${tamanho.height}`, async ({ page }) => {
+    await abrir(page, tamanho);
+    await mostrar(page, AGENDA);
+    const linhas = page.getByTestId('cartao-lista').locator('div');
+    await expect(linhas).toHaveText(AGENDA.linhas.map((l) => l.texto));
+    await expect(page.getByTestId('cartao-selo')).toHaveText('AGENDA');
+    await expect(page.getByTestId('cartao-valor')).toBeHidden();
+    expect(await linhas.evaluateAll((els) => els.map((el) => getComputedStyle(el).textDecorationLine))).toEqual(['line-through', ...Array(7).fill('none')]);
+    expect(await cabeInteiro(page)).toEqual([]);
+    await page.screenshot({ path: `test-results/agenda-${tamanho.width}.png` });
+  });
+}
+
+test('agenda grande demais mostra o que cabe e quantos faltam; o próximo cartão volta ao normal', async ({ page }) => {
+  await abrir(page);
+  const linhas = Array.from({ length: 40 }, (_, i) => ({ texto: `Carro ${i + 1}: revisão completa com troca de óleo e filtros`, feito: false }));
+  await mostrar(page, { ...AGENDA, linhas });
+  const textos = await page.getByTestId('cartao-lista').locator('div').allTextContents();
+  expect(textos.at(-1)).toBe(`e mais ${40 - (textos.length - 1)}`);
+  expect(textos.at(-2)).toBe(linhas[textos.length - 2].texto);
+  expect(await cabeInteiro(page)).toEqual([]);
+  await mostrar(page, EXEMPLO);
+  await expect(page.getByTestId('cartao-lista')).toBeHidden();
+  await expect(page.getByTestId('cartao-valor')).toHaveText('6,0 L');
+  expect(await cabeInteiro(page)).toEqual([]);
+});
+
 test('texto com <b> aparece como texto, sem criar elemento', async ({ page }) => {
   const erros = coletarErros(page);
   await abrir(page);

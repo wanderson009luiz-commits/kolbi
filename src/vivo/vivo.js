@@ -14,9 +14,12 @@ const SONO_MS = 5 * 60 * 1000;
 const ECO_MS = 300; // resto da voz dele na sala
 const BURACO_MS = 3000; // a internet engasga no meio da fala dele: a vez continua sendo dele
 const PENSAR_MS = 6000;
+const RESPIRO_MS = 1000; // depois da própria voz, antes de puxar outro assunto: dá tempo de ouvir se o dono vai falar
+export const VEZ_MS = 6000; // com rádio ou gente falando sem parar, ele não espera mais que isso para avisar
 const CARA_MS = 2500;
 const OLHAR_CARTAO = 0.6;
 const CALADO_MS = 3000; // chamado pelo nome ou com resultado na mão, ele não pode ficar mudo
+const LETRAS_POR_SEGUNDO = 25; // ninguém fala mais rápido que isso
 /** Como a transcrição costuma escrever o nome dele: Kolbi, Colby, Cobe, Corbi, Calpe, Kaubi, Qualb. */
 export const NOME = /\b(?:[ck](?:o[lru]?|a[lru])[bp](?:i|y|e|ie|ey)|qualb[iey]?)\b/i;
 const FALTAS = {
@@ -26,14 +29,22 @@ const FALTAS = {
   esperando: 'Este aparelho precisa ser aprovado.',
   revogado: 'Este aparelho foi desligado.',
 };
-const SEM_FALA = new Set(['cara', 'mudar_voz', 'olhar']); // ferramentas que não pedem resposta falada na hora
+const DA_MEMORIA = new Set(['anotar', 'agenda', 'corrigir_memoria', 'buscar_memoria', 'consultar_carro']); // depois destas, "anotado" é verdade
+const SEM_FALA = new Set(['cara', 'mudar_voz', 'olhar', 'sentir_humor']); // ferramentas que não pedem resposta falada na hora
 const RECADOS = {
   chamou: (dito) => `(Seu dono falou com você: "${dito.trim().slice(0, 300)}". Responda agora.)`,
   resultado: '(Diga agora em voz alta, curto, o resultado que a ferramenta devolveu.)',
   toque: '(Seu dono tocou em você para chamar. Cumprimente em até quatro palavras e espere.)',
   talvez: '(Parece que disseram o seu nome. Se a última frase foi com você, responda agora. Se não foi, silêncio total.)',
+  anotar: (dito) => `(Você disse que anotou, mas não chamou anotar: nada foi guardado. Chame anotar agora (ou agenda, se for carro do dia) com o que seu dono ensinou: "${dito.trim().slice(0, 400)}". Depois diga só "Anotado".)`,
   voz: '(Você acabou de trocar de voz a pedido do seu dono. Diga uma frase curta para ele ouvir a voz nova.)',
 };
+
+/** Ele disse que anotou? Pergunta, negação e "já tenho anotado" não contam. */
+export const prometeuAnotar = (dito) => (dito.match(/[^.!?]+[.!?]*/g) ?? []).some((f) => (
+  /\b(?:vou (?:anotar|guardar|gravar|registrar)|anotei|guardei|gravei|registrei)\b|\banotad[oa](?: aqui)?\s*(?:[.!,:]|$)/i.test(f)
+  && !/\b(?:não|nada|nunca|quer|tenho|tinha|já)\b|\?\s*$/i.test(f)));
+const soLetras = (t) => t.normalize('NFD').replace(/[^a-z0-9]/gi, '').toLowerCase();
 
 /**
  * @param {{servidor: {passe(): Promise<{passe: string, modelo: string}>, encherBolso(): Promise<unknown>},
@@ -42,14 +53,15 @@ const RECADOS = {
  *   executar: (nome: string, args: object) => Promise<object>, vigia: object, humor: object, motor: object, cartao: object, legenda: object,
  *   nome?: {ouvir(som: Int16Array, alto: boolean): boolean|null, zerar(): void}|null,
  *   corpo?: {atualizar(): void, olhar(): {x: number, y: number}|null, deFrente(): boolean, acompanhado(): boolean, noEscuro(): boolean}|null,
- *   aoMudar?: (estado: string) => void, agora?: () => number}} pecas
+ *   aoMudar?: (estado: string) => void, aoConversar?: (dono: string, kolbi: string) => void, agora?: () => number}} pecas
+ *   `aoConversar`: cada vez da conversa, para o diário. O que o dono disse vem uma vez só.
  *   `corpo`: os sentidos do celular; só existe no app.
  *   `nome`: reconhece a palavra Kolbi no aparelho. Com os dois, a linha abre pelo nome ou por quem fala olhando para ele;
  *   sem o nome, qualquer voz perto abre a linha e a IA decide se era com ele.
  */
 export function criarVivo({
   servidor, microfone, altofalante, detector, abrirSessao, montarSetup, executar, vigia, humor, motor, cartao, legenda,
-  nome = null, corpo = null, aoMudar = () => {}, agora = () => performance.now(),
+  nome = null, corpo = null, aoMudar = () => {}, aoConversar = () => {}, agora = () => performance.now(),
 }) {
   let estado = 'desligado';
   let sessao = null;
@@ -79,6 +91,15 @@ export function criarVivo({
   let bocaMexendo = false;
   let textoDono = '';
   let textoDele = '';
+  let fraseAnterior = ''; // do dono
+  let ouvindoDesde = 0; // quando o microfone voltou a ir para a IA
+  let fantasma = false; // a IA "ouviu" de novo a frase anterior, sem ninguém ter falado
+  let usouMemoria = false; // nesta vez dele
+  let usouFerramenta = false;
+  let donoGuardado = true; // a frase dele já está no diário
+  let aDizer = []; // avisos que esperam a vez de falar
+  let aDizerDesde = 0;
+  let notaPendente = ''; // ele disse que anotou e não anotou
   let novaFrase = true;
   let ultimaFalta = '';
   let cobrarEm = Infinity; // hora de cutucar a IA que ficou muda
@@ -93,6 +114,28 @@ export function criarVivo({
 
   function mudarEstado(novo) { if (novo !== estado) { estado = novo; aoMudar(novo); } }
 
+  function novaConversa() {
+    textoDono = ''; textoDele = ''; fraseAnterior = ''; novaFrase = true;
+    fantasma = false; usouMemoria = false; usouFerramenta = false; donoGuardado = true;
+    anotarPendente();
+  }
+
+  /** Prometeu, foi cobrado e nada: a frase do dono entra como foi ouvida. O que ele ensina nunca se perde. */
+  function anotarPendente() {
+    const dito = notaPendente;
+    notaPendente = '';
+    if (dito.length >= 25) executar('anotar', { tipo: 'licao', texto: dito });
+  }
+
+  /** Para o diário vai só o que foi com ele: papo dos outros, que ele deixou passar calado, fica de fora. */
+  function guardarVez(dito) {
+    if (!fantasma && (dito.trim() || usouFerramenta)) {
+      aoConversar(donoGuardado ? '' : textoDono.trim(), dito.trim());
+      donoGuardado = true;
+    }
+    usouFerramenta = false;
+  }
+
   function encerrar(novo = 'atento') {
     ciclo++;
     naoCobrar();
@@ -101,10 +144,10 @@ export function criarVivo({
     velha?.fechar();
     espera = [];
     anel = [];
-    mudo = false; descartarSom = false; vezDele = false; fecharAoCalar = false; trocarDeLinha = false;
+    descartarSom = false; vezDele = false; fecharAoCalar = false; trocarDeLinha = false;
     pensandoAte = 0;
     peloNome = false;
-    textoDono = ''; textoDele = ''; novaFrase = true;
+    novaConversa();
     nome?.zerar();
     mudarEstado(novo);
   }
@@ -117,8 +160,8 @@ export function criarVivo({
     legenda.mostrar(FALTAS[motivo] ?? 'Minha cabeça não respondeu. Tenta de novo.', { ms: 6000 });
   }
 
-  /** `guardados`: o que o microfone já pegou e ainda não foi para a IA. */
-  async function abrir(motivo, guardados = []) {
+  /** `guardados`: o que o microfone já pegou e ainda não foi para a IA. `recado`: o que ele deve dizer assim que abrir. */
+  async function abrir(motivo, { guardados = [], recado = '' } = {}) {
     const meu = ++ciclo;
     naoCobrar();
     sessao?.fechar();
@@ -128,19 +171,19 @@ export function criarVivo({
     if (motivo !== 'retomar') respondeu = false;
     espera = [...guardados];
     anel = [];
-    mudo = false; descartarSom = false; vezDele = false; fecharAoCalar = false; trocarDeLinha = false;
-    textoDono = ''; textoDele = ''; novaFrase = true;
+    descartarSom = false; vezDele = false; fecharAoCalar = false; trocarDeLinha = false;
+    novaConversa();
     let bilhete;
     try { bilhete = await servidor.passe(); } catch (e) { if (meu === ciclo) falhou(e?.message ?? ''); return; }
     if (meu !== ciclo) return;
     if (retomada && agora() - retomada.quando > RETOMAR_MS) retomada = null;
     const retomar = retomada?.valor ?? null;
     try {
-      sessao = abrirSessao({ passe: bilhete.passe, setup: montarSetup({ modelo: bilhete.modelo, retomar }), ao: ouvintes(meu, motivo, retomar !== null) });
+      sessao = abrirSessao({ passe: bilhete.passe, setup: montarSetup({ modelo: bilhete.modelo, retomar }), ao: ouvintes(meu, { motivo, recado, usouRetomada: retomar !== null }) });
     } catch { falhou('sessao'); }
   }
 
-  function ouvintes(meu, motivo, usouRetomada) {
+  function ouvintes(meu, { motivo, recado, usouRetomada }) {
     const se = (f) => (...a) => (meu === ciclo ? f(...a) : undefined);
     return {
       pronto: se(() => {
@@ -149,8 +192,9 @@ export function criarVivo({
         mudarEstado('conversa');
         for (const q of espera) sessao.som(q);
         espera = [];
-        if (motivo === 'toque' && vozEm < abriuEm) sessao.texto(RECADOS.toque);
-        if (motivo === 'voz-nova') sessao.texto(RECADOS.voz);
+        if (recado) sessao.texto(recado);
+        else if (motivo === 'toque' && vozEm < abriuEm) sessao.texto(RECADOS.toque);
+        else if (motivo === 'voz-nova') sessao.texto(RECADOS.voz);
         servidor.encherBolso().catch(() => {});
       }),
       som: se((som, taxa) => {
@@ -164,8 +208,10 @@ export function criarVivo({
         pensandoAte = 0;
       }),
       voce: se((t) => {
-        if (novaFrase) { textoDono = ''; novaFrase = false; }
+        if (novaFrase) { fraseAnterior = textoDono; textoDono = ''; novaFrase = false; donoGuardado = false; }
         textoDono += t;
+        fantasma = repetida(textoDono);
+        if (fantasma) { altofalante.parar(); descartarSom = true; vezDele = false; return; }
         vigia.permitir(textoDono);
         if (!altofalante.falando()) {
           if (NOME.test(textoDono)) cobrar(RECADOS.chamou(textoDono));
@@ -177,17 +223,27 @@ export function criarVivo({
         textoDele += t;
         if (!descartarSom) legenda.mostrar(textoDele, { ms: 5000 });
       }),
-      cortado: se(() => { altofalante.parar(); descartarSom = false; vezDele = false; textoDele = ''; novaFrase = true; }),
+      cortado: se(() => { altofalante.parar(); descartarSom = false; vezDele = false; guardarVez(textoDele); textoDele = ''; novaFrase = true; }),
       fimDaVez: se(() => {
         descartarSom = false;
         vezDele = false;
         novaFrase = true;
         pensandoAte = 0;
-        conferirNumeros(textoDele);
+        altofalante.fimDaFrase();
+        const dito = fantasma ? '' : textoDele;
+        guardarVez(dito);
+        fantasma = false;
         textoDele = '';
+        conferirNumeros(dito);
+        if (notaPendente) anotarPendente();
+        else if (!usouMemoria && textoDono && prometeuAnotar(dito)) { notaPendente = textoDono; sessao?.texto(RECADOS.anotar(textoDono)); }
+        usouMemoria = false;
       }),
       ferramentas: se(async (chamadas) => {
         const minha = sessao;
+        usouFerramenta = true;
+        if (chamadas.some((c) => DA_MEMORIA.has(c.name))) usouMemoria = true;
+        if (chamadas.some((c) => ['anotar', 'agenda', 'corrigir_memoria'].includes(c.name))) notaPendente = '';
         pensandoAte = agora() + PENSAR_MS;
         respondeu = true;
         respondeuEm = agora();
@@ -203,7 +259,7 @@ export function criarVivo({
       vaiFechar: se(() => { trocarDeLinha = true; }),
       fechou: se((porque) => {
         sessao = null;
-        if (estado === 'abrindo' && usouRetomada) { retomada = null; abrir(motivo, espera); return; } // a linha velha não volta: começa outra
+        if (estado === 'abrindo' && usouRetomada) { retomada = null; abrir(motivo, { guardados: espera, recado }); return; } // a linha velha não volta: começa outra
         quedas = [...quedas.filter((q) => agora() - q < 60000), agora()];
         if (estado === 'conversa' && quedas.length > 3) { falhou(porque); return; } // cada volta gasta um passe
         if (estado === 'conversa' && respondeu && retomada) { abrir('retomar'); return; }
@@ -212,6 +268,9 @@ export function criarVivo({
       }),
     };
   }
+
+  /** A mesma frase de novo, mais depressa do que alguém consegue falar. */
+  const repetida = (t) => t.length > 20 && soLetras(t) === soLetras(fraseAnterior) && t.length / LETRAS_POR_SEGUNDO > (agora() - ouvindoDesde) / 1000;
 
   /** Número técnico que não veio da base nem do dono: a tela avisa e ele mesmo se corrige. */
   function conferirNumeros(dito) {
@@ -229,6 +288,9 @@ export function criarVivo({
   function quadro(som) {
     if (estado === 'desligado') return;
     const t = agora();
+    // Enquanto ele fala, o microfone não vai para a IA nem para o detector: ele se ouviria e responderia a si mesmo.
+    if (comEco()) { if (!mudo) { mudo = true; falaAgora = false; sessao?.pausa(); } return; }
+    if (mudo) { mudo = false; ouvindoDesde = t; detector.esquecer(); }
     const { fala, db, piso } = detector.ouvir(som);
     n++;
     if (fala) {
@@ -236,7 +298,7 @@ export function criarVivo({
       if (n - ultimaVoz > FRASE_NOVA) comecoDaFrase = n;
       ultimaVoz = n;
     }
-    if (falaAgora && !fala && estado === 'conversa' && !comEco()) pensandoAte = t + PENSAR_MS;
+    if (falaAgora && !fala && estado === 'conversa') pensandoAte = t + PENSAR_MS;
     falaAgora = fala;
     if (estado === 'atento') {
       anel.push(som);
@@ -245,7 +307,7 @@ export function criarVivo({
       const comEle = fala && t >= soPeloNomeAte && (peloNomeAgora === null || corpo?.deFrente());
       if (!(peloNomeAgora || comEle) || t < naoAbrirAntes) return;
       const frase = peloNomeAgora ? Math.max(PRE_ROLO, n - comecoDaFrase + 10) : PRE_ROLO;
-      abrir('voz', anel.slice(-frase));
+      abrir('voz', { guardados: anel.slice(-frase) });
       peloNome = peloNomeAgora === true;
       return;
     }
@@ -254,9 +316,6 @@ export function criarVivo({
       if (espera.length > ESPERA_MAXIMA) espera.shift();
       return;
     }
-    // Enquanto ele fala, o microfone não vai para a IA: ele se ouviria e responderia a si mesmo.
-    if (comEco()) { if (!mudo) { mudo = true; sessao.pausa(); } return; }
-    mudo = false;
     sessao.som(som);
   }
 
@@ -273,6 +332,11 @@ export function criarVivo({
     if (t >= cobrarEm && estado === 'conversa') {
       if (falaAgora) cobrarEm = t + CALADO_MS; // ele ainda está falando: espera acabar
       else { naoCobrar(); sessao?.texto(cobranca); pensandoAte = t + PENSAR_MS; }
+    }
+    if (aDizer.length && !falando) {
+      const recado = aDizer.join(' ');
+      if (estado === 'atento' && t >= naoAbrirAntes) { aDizer = []; abrir('aviso', { recado }); }
+      else if (estado === 'conversa' && !vezDele && t - falouEm > RESPIRO_MS && (!falaAgora || t - aDizerDesde > VEZ_MS)) { aDizer = []; sessao.texto(recado); pensandoAte = t + PENSAR_MS; }
     }
     const ultimo = Math.max(abriuEm, respondeuEm, falouEm);
     if (estado === 'conversa' && !falando) {
@@ -308,6 +372,7 @@ export function criarVivo({
       servidor.encherBolso().catch(() => {});
     },
     desligar() {
+      aDizer = [];
       encerrar('desligado');
       altofalante.parar();
       microfone.desligar();
@@ -319,9 +384,14 @@ export function criarVivo({
       if (estado === 'atento') { naoAbrirAntes = 0; abrir('toque'); return; }
       if (estado === 'conversa' || estado === 'abrindo') encerrar();
     },
+    /** Assunto que parte dele: um cronômetro que acabou, alguém que chegou. Abre a conversa se for preciso. */
+    dizer(recado) {
+      if (estado === 'desligado') return;
+      if (aDizer.length === 0) aDizerDesde = agora();
+      aDizer.push(recado);
+    },
     /** Expressão passageira, pedida pela IA ou por um acontecimento. */
     reagir(expressao, ms = CARA_MS) { caraAte = agora() + ms; humor.mostrar(expressao, ms); },
-    foto: (base64) => sessao?.foto(base64),
     dormir() { fecharAoCalar = true; },
     /** O que o dono disse por último, como foi entendido. */
     ouvido: () => textoDono,

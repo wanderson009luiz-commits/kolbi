@@ -22,9 +22,10 @@ const limitar = (v, m) => Math.min(m, Math.max(-m, v));
 
 /**
  * @param {{nativo: object, reagir: (expressao: string, ms?: number) => void, avisar: (texto: string) => void,
- *   ocupado: () => boolean, janela?: EventTarget, agora?: () => number}} pecas   `ocupado`: está conversando
+ *   ocupado: () => boolean, aoChegar?: () => void, janela?: EventTarget, agora?: () => number}} pecas
+ *   `ocupado`: está conversando. `aoChegar`: apareceu alguém depois de um tempo sozinho
  */
-export function criarCorpo({ nativo, reagir, avisar, ocupado, janela = globalThis.window, agora = () => performance.now() }) {
+export function criarCorpo({ nativo, reagir, avisar, ocupado, aoChegar = () => {}, janela = globalThis.window, agora = () => performance.now() }) {
   let alvo = { x: 0, y: 0 };
   let olho = { x: 0, y: 0 };
   let vistoEm = -Infinity;
@@ -41,7 +42,7 @@ export function criarCorpo({ nativo, reagir, avisar, ocupado, janela = globalThi
     rosto({ x, y, tamanho }) {
       if (!(tamanho > 0)) return;
       const t = agora();
-      if (t - vistoEm > SOZINHO_MS && !ocupado()) reagir('feliz', 1500);
+      if (t - vistoEm > SOZINHO_MS && !ocupado()) { reagir('feliz', 1500); aoChegar(); }
       vistoEm = t;
       alvo = { x: limitar(x * ALCANCE.x, ALCANCE.x), y: limitar(y * ALCANCE.y, ALCANCE.y) };
     },
@@ -59,7 +60,7 @@ export function criarCorpo({ nativo, reagir, avisar, ocupado, janela = globalThi
     if (lux < 0) return; // o sensor ainda não falou
     if (lux > CLARO_LUX || (lux >= ESCURO_LUX && !apagado)) escuroDesde = null;
     else escuroDesde ??= t;
-    const apagar = escuroDesde !== null && t - escuroDesde >= ESCURO_MS && !ocupado();
+    const apagar = escuroDesde !== null && t - escuroDesde >= ESCURO_MS && t - vistoEm >= SOZINHO_MS && !ocupado();
     if (apagar === apagado) return;
     apagado = apagar;
     nativo.brilho(apagado ? BRILHO_NO_ESCURO : -1);

@@ -5,6 +5,7 @@ const ENDERECO = 'https://vldiylyynkgprpfxyyej.supabase.co/functions/v1/kolbi-ia
 const SEGREDO = 'kolbi.segredo';
 const APROVADO = 'kolbi.aprovado';
 const PRAZO_MS = 12000;
+const PENSAR_MS = 140000; // refletir e estudar podem passar por mais de um modelo
 
 /** @param {{guarda?: Storage, buscar?: typeof fetch, agora?: () => number}} [opcoes] */
 export function criarServidor({ guarda = localStorage, buscar = (...a) => fetch(...a), agora = Date.now } = {}) {
@@ -21,14 +22,14 @@ export function criarServidor({ guarda = localStorage, buscar = (...a) => fetch(
     return s;
   }
 
-  async function pedir(corpo) {
+  async function pedir(corpo, prazo = PRAZO_MS) {
     let resposta;
     try {
       resposta = await buscar(ENDERECO, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-kolbi-segredo': segredo() },
         body: JSON.stringify(corpo),
-        signal: AbortSignal.timeout(PRAZO_MS),
+        signal: AbortSignal.timeout(prazo),
       });
     } catch { throw new Error('sem-internet'); }
     const dados = await resposta.json().catch(() => ({}));
@@ -56,5 +57,11 @@ export function criarServidor({ guarda = localStorage, buscar = (...a) => fetch(
     /** Cada passe abre uma conversa só: sai do bolso ao ser usado. */
     async passe() { const p = await encherBolso(); bolso = null; return p; },
     sincronizar: (enviar, desde) => pedir({ acao: 'memoria', enviar, desde }),
+    /** Procura em vários sites. @returns {Promise<{achados: {site: string, titulo: string, data: string, trecho: string}[]}>} */
+    pesquisar: (pergunta, emIngles = '') => pedir({ acao: 'pesquisar', pergunta, em_ingles: emIngles }),
+    /** Compara os sites com calma e devolve a conclusão. @returns {Promise<{achou: boolean, texto: string, sites: string[]}>} */
+    estudar: (pergunta, emIngles = '') => pedir({ acao: 'estudar', pergunta, em_ingles: emIngles }, PENSAR_MS),
+    /** Pensa na conversa que acabou: resumo, humor, jeito do dono, o que ele ensinou, agenda e dúvidas. */
+    refletir: (conversa) => pedir({ acao: 'refletir', ...conversa }, PENSAR_MS),
   };
 }

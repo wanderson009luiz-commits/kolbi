@@ -8,7 +8,7 @@ beforeEach(() => {
     lux: 200, pilha: { por_cento: 80, carregando: true, temperatura_c: 30 },
     luz: () => nativo.lux, bateria: () => JSON.stringify(nativo.pilha), brilho: vi.fn(), rosto: vi.fn(), vibrar: vi.fn(),
   };
-  p = { nativo, reagir: vi.fn(), avisar: vi.fn(), ocupado: () => ocupado, janela: new EventTarget(), agora: () => t };
+  p = { nativo, reagir: vi.fn(), avisar: vi.fn(), aoChegar: vi.fn(), ocupado: () => ocupado, janela: new EventTarget(), agora: () => t };
   corpo = criarCorpo(p);
 });
 const passar = (ms) => { for (let i = 0; i < ms; i += 500) { t += 500; corpo.atualizar(); } };
@@ -43,6 +43,7 @@ it('quem chega depois de um tempo sozinho ganha um sorriso, uma vez só', () => 
   expect(corpo.acompanhado()).toBe(false);
   ocupado = true; rosto(0, 0); // conversando, a cara é da conversa
   expect(p.reagir).toHaveBeenCalledTimes(1);
+  expect(p.aoChegar).toHaveBeenCalledTimes(1);
 });
 it('sem rosto na imagem não conta como gente', () => {
   corpo.receber({ tipo: 'rosto', x: 0, y: 0, tamanho: 0 });
@@ -63,6 +64,15 @@ it('escuro por três minutos: apaga a tela; a luz acesa ou uma conversa trazem o
   nativo.lux = 300; passar(2500);
   expect(nativo.brilho).toHaveBeenLastCalledWith(-1);
   expect(corpo.noEscuro()).toBe(false);
+});
+it('no escuro, com alguém na frente, continua aceso', () => {
+  nativo.lux = 0;
+  for (let i = 0; i < 400; i++) { passar(1000); rosto(0, 0); }
+  expect(nativo.brilho).not.toHaveBeenCalled();
+  passar(SOZINHO_MS + 2500);
+  expect(nativo.brilho).toHaveBeenLastCalledWith(0.03);
+  rosto(0, 0); passar(2500);
+  expect(nativo.brilho).toHaveBeenLastCalledWith(-1);
 });
 it('sensor de luz que ainda não falou não apaga nada', () => {
   nativo.lux = -1;

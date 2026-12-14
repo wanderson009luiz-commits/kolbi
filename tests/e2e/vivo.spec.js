@@ -1,5 +1,6 @@
 // Conversa ao vivo na tela: servidor e IA de mentira, navegador de verdade, microfone falso do Chromium.
 import { test, expect } from '@playwright/test';
+import { coletarErros } from './ajuda.js';
 
 const FUNCAO = 'https://vldiylyynkgprpfxyyej.supabase.co/functions/v1/kolbi-ia';
 const IA = /generativelanguage\.googleapis\.com/;
@@ -76,6 +77,72 @@ test('a voz dele sai, os olhos falam e a legenda mostra', async ({ page, context
   await expect(page.locator('body')).toContainText('Eu sou o Kolbi.');
   ia.mandar({ serverContent: { turnComplete: true } });
   await expect.poll(() => page.evaluate(() => document.body.dataset.expressao)).not.toBe('falando');
+});
+
+async function conversar(page, context) {
+  await context.grantPermissions(['microphone']);
+  const ia = await preparar(page);
+  await page.goto('/');
+  await expect.poll(() => estado(page)).toBeTruthy();
+  if (await estado(page) === 'atento') await page.locator('[data-teste="falar"]').click({ position: { x: 400, y: 200 } });
+  await expect.poll(() => estado(page)).toBe('conversa');
+  let n = 0;
+  return {
+    ...ia, mandar: (m) => ia.mandar(m), recebidas: ia.recebidas,
+    async chamar(name, args) {
+      const id = `f${++n}`;
+      ia.mandar({ toolCall: { functionCalls: [{ id, name, args }] } });
+      const achar = () => ia.recebidas.flatMap((m) => m.toolResponse?.functionResponses ?? []).find((r) => r.id === id)?.response;
+      await expect.poll(achar).toBeTruthy();
+      return achar();
+    },
+  };
+}
+
+test('cronômetro: conta na tela, sai da frente do cartão, toca, avisa por voz e o toque cala', async ({ page, context }) => {
+  const erros = coletarErros(page);
+  const ia = await conversar(page, context);
+  await ia.chamar('cronometro', { acao: 'comecar', minutos: 10, nome: 'óleo escorrendo' });
+  const relogios = page.getByTestId('relogios');
+  await expect(relogios).toContainText(/(10:00|9:5\d)óleo escorrendo/);
+  await ia.chamar('cronometro', { acao: 'comecar', segundos: 6, nome: 'spray' });
+  await ia.chamar('consultar_carro', { modelo: 'C 200', ano: 2019, assunto: 'oleo' });
+  await page.locator('.cartao').evaluate((el) => Promise.all(el.getAnimations().map((a) => a.finished)));
+  const [faixa, cartao] = await Promise.all([relogios, page.locator('.cartao')].map((l) => l.boundingBox()));
+  expect(faixa.x + faixa.width).toBeLessThanOrEqual(cartao.x + 1);
+  await page.screenshot({ path: 'test-results/cronometro-e-cartao.png' });
+  await expect(relogios).toContainText('ACABOUspray', { timeout: 9000 });
+  await expect.poll(() => ia.recebidas.some((m) => m.realtimeInput?.text?.includes('Acabou o tempo de "spray": 6 segundos')), { timeout: 12000 }).toBe(true); // o microfone falso apita sem parar
+  await page.screenshot({ path: 'test-results/cronometro-acabou.png' });
+  await page.locator('[data-teste="falar"]').click({ position: { x: 300, y: 300 } });
+  await expect(relogios).not.toContainText('spray');
+  await expect(relogios).toContainText('óleo escorrendo');
+  expect(await estado(page)).toBe('conversa'); // o toque só calou o alarme
+  await page.reload();
+  await expect(relogios).toContainText(/9:\d\dóleo escorrendo/); // continua depois de recarregar
+  await page.evaluate(() => { document.body.dataset.gravando = '1'; });
+  await expect(relogios).toBeHidden();
+  expect(erros).toEqual([]);
+});
+
+test('agenda ditada aparece em lista; painel mostra o que ele aprendeu e marca tempo sem voz', async ({ page, context }) => {
+  const erros = coletarErros(page);
+  const ia = await conversar(page, context);
+  await ia.chamar('agenda', { acao: 'anotar', itens: [{ carro: 'GLB', servico: 'revisão e 1 litro de óleo' }, { carro: 'GLC', servico: 'câmera de ré não funciona' }] });
+  expect((await ia.chamar('agenda', { acao: 'feito', numero: 1 })).lista[0]).toContain('(feito)');
+  await expect(page.getByTestId('cartao-lista').locator('[data-feito]')).toHaveText('GLB: revisão e 1 litro de óleo');
+  await ia.chamar('sentir_humor', { humor: 'animado', motivo: 'acabou a revisão' });
+  await page.evaluate(() => { for (let i = 0; i < 3; i++) document.body.dispatchEvent(new PointerEvent('pointerdown', { clientX: 10, clientY: 10, bubbles: true })); });
+  const aprendeu = page.getByTestId('aprendizado');
+  await expect(aprendeu).toContainText('Agenda de hoje: 2');
+  await expect(aprendeu).toContainText('Seu humor: animado: acabou a revisão');
+  await page.getByTestId('tempo-20').scrollIntoViewIfNeeded();
+  await page.screenshot({ path: 'test-results/painel-ao-vivo.png' });
+  await page.getByTestId('tempo-20').click();
+  await page.getByTestId('tempo-20').click({ timeout: 500 }).catch(() => {}); // o primeiro clique pode ser o do próprio abrir
+  await expect(page.getByTestId('painel')).toBeHidden();
+  await expect(page.getByTestId('relogios')).toContainText(/(20:00|19:5\d)Cronômetro/);
+  expect(erros).toEqual([]);
 });
 
 test('convite no endereço aprova e some da barra', async ({ page, context }) => {

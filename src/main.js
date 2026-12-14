@@ -102,6 +102,8 @@ const painel = criarPainel({
   voz: voz.situacao,
   aoVivo: () => (vivo ? [vivo.estado(), vivo.falta(), `${vivo.memoria.todos().length} anotações`].filter(Boolean).join(', ') : pedido),
   ligarAoVivo: pedirAprovacao,
+  aprendizado: () => vivo?.aprendizado() ?? [],
+  marcarTempo: (minutos) => vivo?.marcarTempo(minutos),
   celular: window.KolbiNativo ?? null,
   escutaNome: () => vivo?.escutaNome() ?? false,
 });

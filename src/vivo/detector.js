@@ -62,6 +62,8 @@ export function criarDetector() {
       else fala = comTom && altos.length >= COM_TOM && balanco(altos) >= BALANCO_DB;
       return { fala, db, piso };
     },
+    /** Passou um tempo sem ouvir (ele estava falando): o que ficou para trás não é fala de ninguém. */
+    esquecer() { janela = []; fala = false; semTom = 0; },
     /** Depois de abrir à toa, só voz mais perto abre de novo. */
     exigir(db) { extra = db; },
   };

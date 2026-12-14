@@ -4,6 +4,7 @@ import { NOMES_EXPRESSOES } from '../olhos/expressoes.js';
 
 const INTERVALO_ATUALIZAR_MS = 500;
 const CONFIRMAR_MS = 4000;
+const TEMPOS = [3, 5, 10, 20]; // minutos: os mais comuns em procedimento
 
 /**
  * Detector de 3 toques seguidos no canto superior esquerdo.
@@ -48,10 +49,11 @@ const simNao = (v) => (v ? 'sim' : 'não');
  *   status: () => {telaCheia: boolean, orientacao: boolean, telaLigada: boolean},
  *   fps: () => number, versao: string, escuta?: () => {ouvi: string, motivo: string}, voz?: () => string}} opcoes
  *   `escuta` e `voz` alimentam as linhas Ouvi, Escuta e Voz. `aoVivo` diz como está a conversa ao vivo; `ligarAoVivo` pede a aprovação do aparelho.
+ *   `aprendizado`: frases com o que ele aprendeu do dono. `marcarTempo`: cronômetro sem voz, em minutos.
  *   `celular`: o objeto KolbiNativo, só no app; abre os botões do aparelho. `escutaNome`: já reconhece a palavra Kolbi sozinho?
  * @returns {{abrir(): void, fechar(): void, aberto(): boolean, gravando(): boolean}}
  */
-export function criarPainel({ raiz, humor, motor, obterBipes, status, fps, versao, escuta = () => ({ ouvi: '', motivo: '' }), voz = () => 'nenhuma', aoVivo = () => '', ligarAoVivo = () => {}, celular = null, escutaNome = () => false }) {
+export function criarPainel({ raiz, humor, motor, obterBipes, status, fps, versao, escuta = () => ({ ouvi: '', motivo: '' }), voz = () => 'nenhuma', aoVivo = () => '', ligarAoVivo = () => {}, aprendizado = () => [], marcarTempo = () => {}, celular = null, escutaNome = () => false }) {
   const doc = raiz.ownerDocument;
   const janela = doc.defaultView;
   const detector = detectorTriploToque();
@@ -129,6 +131,8 @@ export function criarPainel({ raiz, humor, motor, obterBipes, status, fps, versa
   const linhaEscuta = linha('escuta');
   const linhaVoz = linha('voz');
   const linhaAoVivo = linha('ao-vivo');
+  const linhaAprendizado = linha('aprendizado');
+  const tempos = el('div', { className: 'grade tempos' }, ...TEMPOS.map((min) => botao(`${min} min`, `tempo-${min}`, () => { marcarTempo(min); fechar(); })));
   const botaoAoVivo = botao('Ligar conversa ao vivo', 'ligar-ao-vivo', () => { ligarAoVivo(); atualizar(); });
   const linhaCelular = linha('celular');
   const linhaNome = linha('nome');
@@ -148,7 +152,7 @@ export function criarPainel({ raiz, humor, motor, obterBipes, status, fps, versa
     el('h1', { textContent: 'Painel de testes' }),
     linhaFps, linhaExpressao, grade, blocoNivel, botaoBipes,
     botao('Modo gravação', 'gravacao', () => entrarGravacao()),
-    linhaCheia, linhaPaisagem, linhaLigada, linhaTamanho, linhaOuvi, linhaEscuta, linhaVoz, linhaAoVivo, botaoAoVivo, ...blocoCelular, linhaVersao,
+    linhaCheia, linhaPaisagem, linhaLigada, linhaTamanho, linhaOuvi, linhaEscuta, linhaVoz, linhaAoVivo, linhaAprendizado, tempos, botaoAoVivo, ...blocoCelular, linhaVersao,
     botao('Fechar', 'fechar', () => fechar()),
   );
   raiz.append(painel);
@@ -175,6 +179,9 @@ export function criarPainel({ raiz, humor, motor, obterBipes, status, fps, versa
     texto(linhaVoz, `Voz: ${voz()}`);
     texto(linhaAoVivo, `Ao vivo: ${aoVivo() || 'desligado'}`);
     botaoAoVivo.hidden = aoVivo() !== '';
+    const aprendeu = aprendizado();
+    texto(linhaAprendizado, aprendeu.join('\n'));
+    linhaAprendizado.hidden = tempos.hidden = aprendeu.length === 0;
     if (celular) {
       const c = JSON.parse(celular.situacao());
       texto(linhaCelular, `App do celular: ${c.versao}, ${c.no_comando ? 'dono do aparelho' : 'sem ser dono do aparelho'}, ${c.trancado ? 'trancado' : 'solto'}`);

@@ -14,8 +14,9 @@ beforeEach(() => {
   p = {
     consulta, protocolo: criarProtocolo({ guarda }), vigia: criarVigia(),
     memoria: criarMemoria({ guarda, servidor: { sincronizar: async () => ({ memoria: [] }) }, novoId: () => `id-${++n}` }),
-    cartao: { mostrar: vi.fn(), esconder: vi.fn() }, humor: { mostrar: vi.fn() }, tirarFoto: vi.fn(async () => 'FOTO'),
-    aparelho: null, acoes: { foto: vi.fn(), voz: vi.fn(), dormir: vi.fn() }, dito: '', anoAtual: 2026,
+    cartao: { mostrar: vi.fn(), esconder: vi.fn() }, humor: { mostrar: vi.fn() }, tirarFoto: vi.fn(async () => 'FOTO'), pesquisar: vi.fn(),
+    cronometro: { comecar: vi.fn(() => null), parar: vi.fn(() => null), todos: () => [] },
+    aparelho: null, acoes: { voz: vi.fn(), dormir: vi.fn() }, dito: '', agora: () => Date.UTC(2026, 11, 14, 12),
   };
   p.fazer = criarFerramentas({ ...p, ouvido: () => p.dito });
 });
@@ -39,6 +40,18 @@ it('carro conhecido: diz o do manual, mostra o cartão e libera o número', asyn
   expect(cartao()).toMatchObject({ situacao: 'manual', valor: '6,6 L' });
   expect(p.vigia.suspeitos('Leva 6,6 litros.')).toEqual([]);
   expect(p.vigia.suspeitos('Leva 8 litros.')).toEqual(['8']);
+});
+
+it('pergunta pelo motor: diz desde quando e em quais carros do Brasil', async () => {
+  for (const [modelo, assunto] of [['geral', 'motor 254'], ['M 254', ''], ['M254', 'ano de início'], ['motor 254', 'ano'], ['254', 'motor']]) {
+    const r = await p.fazer('consultar_carro', { modelo, ano: 0, assunto });
+    expect(r, `${modelo} ${assunto}`).toMatchObject({ motor: 'M 254', no_brasil_desde: 2022 });
+    expect(r.carros_com_este_motor.join()).toContain('C 300 W206, de 2022 a hoje');
+  }
+  expect(cartao()).toMatchObject({ titulo: 'Motor', valor: 'M 254 · 2022', detalhe: 'C 200 · C 300 · GLC 300', situacao: 'manual' });
+  expect((await p.fazer('consultar_carro', { modelo: 'OM 654', ano: 0, assunto: '' })).motor).toBe('OM 654');
+  expect((await p.fazer('consultar_carro', { modelo: 'motor 999', ano: 0, assunto: '' })).carro_na_base).toBe(false);
+  expect((await p.fazer('consultar_carro', { modelo: 'C 200', ano: 2019, assunto: 'motor 254' })).carro_na_base).toBe(true);
 });
 
 it('aceita o modelo escrito de vários jeitos', async () => {
@@ -83,6 +96,11 @@ it('carro que ele não sabe: pede, anota como foi dito e depois responde com o q
   expect(cartao()).toMatchObject({ situacao: 'ensinado' });
 });
 
+it('lição comprida: confirma só o assunto; com número, relê tudo', async () => {
+  const longa = 'O AKT é um teste de entrada que busca as informações do veículo e coloca na nuvem. Em seguida vêm os testes que imprimem os erros.';
+  expect((await p.fazer('anotar', { tipo: 'licao', assunto: 'AKT', texto: longa })).confirme).toBe('Anotado: AKT. Não releia o resto.');
+  expect((await p.fazer('anotar', { tipo: 'licao', assunto: 'proveta', texto: `${longa} São 50 mL.` })).confirme).toContain('50');
+});
 it('o que ele ensinou de um carro não vaza para outro', async () => {
   await p.fazer('anotar', { tipo: 'dado', carro: 'A 200', ano: 2016, assunto: 'óleo do motor', texto: 'A 200 2016 leva 5,8 litros de óleo' });
   const r = await p.fazer('consultar_carro', { modelo: 'A 250', ano: 2016, assunto: 'óleo do motor' });
@@ -106,8 +124,7 @@ it('procura, corrige e esquece anotações', async () => {
 });
 
 it('câmera: manda a foto; sem permissão, explica', async () => {
-  expect((await p.fazer('olhar', { lado: 'tras' })).foto).toBe('enviada');
-  expect(p.acoes.foto).toHaveBeenCalledWith('FOTO');
+  expect((await p.fazer('olhar', { lado: 'tras' })).imagem).toBe('FOTO');
   p.tirarFoto.mockRejectedValueOnce(Object.assign(new Error('x'), { name: 'NotAllowedError' }));
   expect((await p.fazer('olhar', {})).erro).toContain('sem permissão');
 });

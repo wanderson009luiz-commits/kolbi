@@ -2,7 +2,7 @@
 
 /** @typedef {'neutro'|'curioso'|'feliz'|'susto'|'parafusadeira'|'entendi'|'sono'|'conta-giros'|'ouvindo'|'pensando'|'falando'} NomeExpressao */
 /** As duas primeiras são da base; as outras, da conversa ao vivo.
- * @typedef {'a_conferir'|'confirmado'|'manual'|'ensinado'|'licao'|'passo'|'aviso'} Situacao */
+ * @typedef {'a_conferir'|'confirmado'|'manual'|'ensinado'|'licao'|'passo'|'aviso'|'internet'|'agenda'} Situacao */
 /** @typedef {'oleo'|'norma'|'tanque'|'roda'|'pneu'|'freio'|'arrefecimento'} Campo */
 /** @typedef {{titulo: string, url: string}} Fonte */
 /** Uma versão vendida no Brasil. `ate: null` = ainda à venda. `fontes`: 1 a 3 chaves de FONTES; a primeira é a que aparece na tela.
@@ -12,7 +12,8 @@
 /** O que ainda não tem fonte.
  * @typedef {{versao: string, campo: Campo, motivo: string}} Falta */
 /** @typedef {{FONTES: Record<string, Fonte>, VERSOES: Versao[], DADOS: Dado[], FALTAS?: Falta[]}} Base */
-/** @typedef {{titulo: string, rotulo: string, valor: string, detalhe: string, fonte: string, situacao: Situacao}} Cartao */
+/** Com `linhas`, o cartão mostra uma lista no lugar do valor.
+ * @typedef {{titulo: string, rotulo: string, valor: string, detalhe: string, fonte: string, situacao: Situacao, linhas?: {texto: string, feito?: boolean}[]}} Cartao */
 /** `ouvi` é a alternativa escolhida, como o Chrome escreveu ('' quando nenhuma serviu).
  * @typedef {{entendeu: boolean, ouvi: string, fala: string, cartao: Cartao|null, perguntar: boolean, expressao: NomeExpressao}} Resposta */
 /** @typedef {'vazio'|'cancelado'|'sem-internet'|'bloqueado'|'sem-microfone'|'sem-suporte'|'erro'} MotivoEscuta */

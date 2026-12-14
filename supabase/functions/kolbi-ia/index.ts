@@ -42,21 +42,28 @@ const banco = {
       returning passes`;
     return linhas.length > 0;
   },
+  async contarPesquisa(aparelho: string, teto: number) {
+    const linhas = await sql`
+      insert into kolbi.uso (dia, aparelho, pesquisas) values ((now() at time zone 'America/Recife')::date, ${aparelho}, 1)
+      on conflict (dia, aparelho) do update set pesquisas = kolbi.uso.pesquisas + 1 where kolbi.uso.pesquisas < ${teto}
+      returning pesquisas`;
+    return linhas.length > 0;
+  },
   async sincronizar(aparelho: string, enviar: Record<string, unknown>[], desde: string) {
     for (const m of enviar) {
       await sql`
-        insert into kolbi.memoria (id, tipo, carro, ano, assunto, texto, criado_em, mudou_em, apagado, aparelho)
-        values (${m.id as string}, ${m.tipo as string}, ${m.carro as string}, ${m.ano as number | null}, ${m.assunto as string},
-          ${m.texto as string}, ${m.criado_em as string}, ${m.mudou_em as string}, ${m.apagado as boolean}, ${aparelho})
-        on conflict (id) do update set tipo = excluded.tipo, carro = excluded.carro, ano = excluded.ano, assunto = excluded.assunto,
-          texto = excluded.texto, mudou_em = excluded.mudou_em, apagado = excluded.apagado, recebido_em = now()
+        insert into kolbi.memoria (id, tipo, carro, ano, assunto, texto, dia, feito, criado_em, mudou_em, apagado, aparelho)
+        values (${m.id as string}, ${m.tipo as string}, ${m.carro as string}, ${m.ano as number | null}, ${m.assunto as string}, ${m.texto as string},
+          ${m.dia as string | null}, ${m.feito as boolean}, ${m.criado_em as string}, ${m.mudou_em as string}, ${m.apagado as boolean}, ${aparelho})
+        on conflict (id) do update set tipo = excluded.tipo, carro = excluded.carro, ano = excluded.ano, assunto = excluded.assunto, texto = excluded.texto,
+          dia = excluded.dia, feito = excluded.feito, mudou_em = excluded.mudou_em, apagado = excluded.apagado, recebido_em = now()
         where excluded.mudou_em > kolbi.memoria.mudou_em`;
     }
     // Cinco segundos de folga: o que entrou junto com esta leitura volta na próxima, sem se perder.
     const [{ ate }] = await sql`select now() - interval '5 seconds' as ate`;
     // Aparelho de teste só vê anotação de teste, e o do dono nunca vê essas.
     const linhas = await sql`
-      select m.id, m.tipo, m.carro, m.ano, m.assunto, m.texto, m.criado_em, m.mudou_em, m.apagado, m.recebido_em
+      select m.id, m.tipo, m.carro, m.ano, m.assunto, m.texto, to_char(m.dia, 'YYYY-MM-DD') as dia, m.feito, m.criado_em, m.mudou_em, m.apagado, m.recebido_em
       from kolbi.memoria m left join kolbi.aparelhos dono on dono.id = m.aparelho
       where m.recebido_em > ${desde}
         and coalesce(dono.teste, false) = (select teste from kolbi.aparelhos where id = ${aparelho})

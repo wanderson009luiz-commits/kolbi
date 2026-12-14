@@ -31,6 +31,15 @@ it('ouve a fala por cima do compressor ligado', () => {
   expect(passar(d, fala(60, 0.5)).some(Boolean)).toBe(true);
 });
 
+it('esquecer: a fala de antes não conta mais', () => {
+  const d = criarDetector();
+  passar(d, silencio(60));
+  expect(passar(d, fala(60)).at(-1)).toBe(true);
+  d.esquecer();
+  expect(d.ouvir(silencio(1)[0]).fala).toBe(false);
+  expect(passar(d, fala(60)).some(Boolean)).toBe(true);
+});
+
 it('depois de abrir à toa, exige voz mais perto', () => {
   const baixa = fala(60, 0.05);
   const d = criarDetector();

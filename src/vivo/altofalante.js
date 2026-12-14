@@ -1,6 +1,7 @@
 // Voz do Kolbi saindo pelo alto-falante: emenda os pedaços que chegam e mede o volume para os olhos pulsarem.
 
 const FOLGA_S = 0.15; // espera curta antes do primeiro pedaço, para não picotar
+const FOLGA_ENGASGO_S = 0.5; // a internet atrasou no meio da frase: junta mais um pouco, para não picotar de novo
 
 /** @param {{contexto: AudioContext}} opcoes */
 export function criarAltoFalante({ contexto }) {
@@ -12,6 +13,7 @@ export function criarAltoFalante({ contexto }) {
   const onda = new Float32Array(medidor.fftSize);
   const tocando = new Set();
   let fim = 0;
+  let noMeio = false; // já saiu som desta frase e ela não acabou
 
   return {
     /** @param {Int16Array} som @param {number} taxa */
@@ -23,7 +25,9 @@ export function criarAltoFalante({ contexto }) {
       const fonte = contexto.createBufferSource();
       fonte.buffer = pedaco;
       fonte.connect(volume);
-      const inicio = Math.max(contexto.currentTime + FOLGA_S, fim);
+      const engasgou = noMeio && contexto.currentTime > fim;
+      const inicio = Math.max(contexto.currentTime + (engasgou ? FOLGA_ENGASGO_S : FOLGA_S), fim);
+      noMeio = true;
       fonte.start(inicio);
       fim = inicio + pedaco.duration;
       tocando.add(fonte);
@@ -33,7 +37,10 @@ export function criarAltoFalante({ contexto }) {
       for (const fonte of tocando) { try { fonte.stop(); } catch { /* já parou */ } }
       tocando.clear();
       fim = 0;
+      noMeio = false;
     },
+    /** A frase chegou inteira: o próximo pedaço é de outra. */
+    fimDaFrase() { noMeio = false; },
     falando: () => contexto.state === 'running' && contexto.currentTime < fim,
     /** 0 a 1, para a boca (os olhos pulsam). */
     nivel() {

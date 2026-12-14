@@ -79,6 +79,9 @@ it('memória torta não entra no banco', async () => {
   expect(memoriaValida(boa)).toMatchObject({ texto: 'leva 5,8', ano: 2016 });
   for (const ruim of [null, {}, { ...boa, id: 'x' }, { ...boa, tipo: 'y' }, { ...boa, texto: ' ' }, { ...boa, criado_em: 'ontem' }]) expect(memoriaValida(ruim)).toBeNull();
   expect(memoriaValida({ ...boa, ano: 99999, extra: 1 })).not.toHaveProperty('extra');
+  expect(memoriaValida(boa)).toMatchObject({ dia: null, feito: false }); // anotação de antes da agenda
+  expect(memoriaValida({ ...boa, tipo: 'tarefa', dia: '2026-12-14', feito: true })).toMatchObject({ dia: '2026-12-14', feito: true });
+  for (const dia of ['2026-13-45', 'hoje', 7]) expect(memoriaValida({ ...boa, dia }).dia, String(dia)).toBeNull();
   const banco = await aprovado();
   await pedir({ acao: 'memoria', enviar: [boa, { id: 'x' }] }, { banco });
   expect(banco.recebidas).toHaveLength(1);
@@ -122,14 +125,16 @@ it('aparelho: revogado deixa de ser aprovado; sem internet tem nome próprio', a
 it('instrução leva o que ele ensinou e o passo aberto; a configuração tem voz e retomada', () => {
   const memorias = [
     { tipo: 'dado', carro: 'A 200', ano: 2016, assunto: 'óleo do motor', texto: 'Leva 5,8 litros.', mudou_em: '2026-12-14' },
-    { tipo: 'pessoa', carro: '', ano: null, assunto: '', texto: 'Quer morar em Stuttgart.', mudou_em: '2026-12-13' },
+    { tipo: 'pessoa', carro: '', ano: null, assunto: '', texto: 'Gosta de café sem açúcar.', mudou_em: '2026-12-13' },
   ];
   const t = montarInstrucao({ agora: new Date('2026-12-14T12:00:00Z'), memorias, passo: { aberto: true, carro: 'C 200', passo: 2, de: 9, agora: 'Entrar com o XENTRY e tirar o AKT' } });
   expect(t).toContain('- A 200 2016, óleo do motor: Leva 5,8 litros.');
-  expect(t).toContain('SEU DONO\n- Quer morar em Stuttgart.');
+  expect(t).toContain('SEU DONO\n- Gosta de café sem açúcar.');
   expect(t).toContain('passo 2 de 9');
+  expect(t).not.toContain('SEUS SENTIDOS');
+  expect(montarInstrucao({ agora: new Date(), memorias, noCelular: true })).toContain('Você percebe quem está na sua frente');
   const muitas = Array.from({ length: 500 }, (_, i) => ({ ...memorias[0], texto: `x${i} `.repeat(200), mudou_em: String(i) }));
-  expect(montarInstrucao({ agora: new Date(), memorias: muitas }).length).toBeLessThan(16000);
+  expect(montarInstrucao({ agora: new Date(), memorias: muitas }).length).toBeLessThan(14000);
   const s = montarSetup({ modelo: 'm', voz: 'Puck', instrucao: t, declaracoes: [], retomar: 'h' });
   expect(s).toMatchObject({ model: 'models/m', sessionResumption: { handle: 'h' }, generationConfig: { speechConfig: { languageCode: 'pt-BR' } } });
   expect(montarSetup({ modelo: 'm', voz: 'Puck', instrucao: t, declaracoes: [] }).sessionResumption).toEqual({});

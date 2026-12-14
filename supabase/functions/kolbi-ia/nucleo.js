@@ -1,6 +1,8 @@
 // Regras do servidor do Kolbi, sem rede e sem banco (entram por fora): dá para testar no computador.
 // O aparelho se identifica por um segredo que nasceu nele; aqui só se guarda o resumo (hash).
 // A chave do Gemini nunca sai daqui: o aparelho recebe um passe curto, preso a um modelo.
+import { estudar, refletir } from './pensar.js';
+import { pesquisar } from './pesquisa.js';
 
 export const MODELO = 'gemini-4-live';
 export const TETO_DIA = 400; // passes por aparelho por dia
@@ -9,7 +11,8 @@ const PASSE_MS = 30 * 60 * 1000;
 const COMECAR_EM_MS = 28 * 60 * 1000; // o passe pode esperar no bolso: a conversa abre sem ir ao servidor antes
 const URL_PASSE = 'https://generativelanguage.googleapis.com/v1beta/auth_tokens';
 const MEMORIAS_POR_VEZ = 50;
-const TIPOS = new Set(['dado', 'caso', 'licao', 'pessoa']);
+export const TETO_PESQUISAS = 150; // pesquisas, estudos e reflexões, por aparelho por dia
+const TIPOS = new Set(['dado', 'caso', 'licao', 'pessoa', 'tarefa', 'jeito', 'humor', 'diario', 'pesquisa']);
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 const ORIGEM = /^(https:\/\/wanderson009luiz-commits\.github\.io|http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?)$/;
@@ -36,6 +39,7 @@ export function memoriaValida(m) {
   const ano = Number.isInteger(m.ano) && m.ano >= 1950 && m.ano <= 2100 ? m.ano : null;
   return {
     id: m.id, tipo: m.tipo, carro: texto(m.carro, 60), ano, assunto: texto(m.assunto, 120), texto: corpo,
+    dia: /^\d{4}-\d{2}-\d{2}$/.test(m.dia ?? '') ? data(m.dia)?.slice(0, 10) ?? null : null, feito: m.feito === true,
     criado_em: criado, mudou_em: mudou, apagado: m.apagado === true,
   };
 }
@@ -90,6 +94,27 @@ export async function atender(pedido, segredo, { banco, buscar, chave, agora = D
       return { status: 502, corpo: { erro: 'gemini', codigo: resposta.status, motivo: texto(corpo?.error?.message, 300) } };
     }
     return ok({ passe: corpo.name, modelo: MODELO, comecarAte: t + COMECAR_EM_MS, vale: t + PASSE_MS });
+  }
+
+  if (['pesquisar', 'estudar', 'refletir'].includes(pedido.acao)) {
+    const pergunta = texto(pedido.pergunta, 300);
+    const conversa = texto(pedido.conversa, 16000);
+    if (!(pedido.acao === 'refletir' ? conversa : pergunta)) return recusa(400, 'vazio');
+    if (pedido.acao !== 'pesquisar' && !chave) return recusa(503, 'sem-chave');
+    if (!(await banco.contarPesquisa(aparelho.id, TETO_PESQUISAS))) return recusa(429, 'teto-do-dia');
+    const pecas = { buscar, chave, primeiro: texto(pedido.modelo, 40) };
+    try {
+      if (pedido.acao === 'refletir') {
+        return ok(await refletir(pecas, {
+          hoje: texto(pedido.hoje, 80), retrato: texto(pedido.retrato, 1500), anotado: texto(pedido.anotado, 8000), agenda: texto(pedido.agenda, 2000), conversa,
+        }));
+      }
+      const achados = await pesquisar(buscar, pergunta, texto(pedido.em_ingles, 300));
+      if (pedido.acao === 'pesquisar' || achados.length === 0) return ok({ achados });
+      return ok(await estudar(pecas, pergunta, achados));
+    } catch (e) {
+      return { status: 502, corpo: { erro: pedido.acao, motivo: texto(e?.message, 1500) } }; // ajuda a achar o defeito e não traz a chave
+    }
   }
 
   if (pedido.acao === 'memoria') {

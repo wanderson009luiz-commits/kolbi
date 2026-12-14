@@ -1,5 +1,5 @@
 import { it, expect, vi, beforeEach } from 'vitest';
-import { criarVivo, NOME, PRE_ROLO, QUIETO_MS, SEM_RESPOSTA_MS } from '../../src/vivo/vivo.js';
+import { criarVivo, NOME, PRE_ROLO, prometeuAnotar, QUIETO_MS, SEM_RESPOSTA_MS, VEZ_MS } from '../../src/vivo/vivo.js';
 import { criarVigia } from '../../src/vivo/vigia.js';
 
 let t; let p; let vivo; let linhas;
@@ -12,10 +12,10 @@ beforeEach(() => {
   p = {
     servidor: { passe: vi.fn(async () => ({ passe: 'p', modelo: 'gemini-4-live' })), encherBolso: vi.fn(async () => {}) },
     microfone: { ligar: vi.fn(async () => {}), desligar: vi.fn() },
-    altofalante: { ate: 0, tocar: vi.fn(() => { p.altofalante.ate = t + 1000; }), parar: vi.fn(() => { p.altofalante.ate = 0; }), falando: () => t < p.altofalante.ate, nivel: () => 0.5 },
-    detector: { fala: false, ouvir: () => ({ fala: p.detector.fala }), exigir: vi.fn() },
+    altofalante: { ate: 0, tocar: vi.fn(() => { p.altofalante.ate = t + 1000; }), parar: vi.fn(() => { p.altofalante.ate = 0; }), falando: () => t < p.altofalante.ate, nivel: () => 0.5, fimDaFrase: vi.fn() },
+    detector: { fala: false, ouvir: () => ({ fala: p.detector.fala }), exigir: vi.fn(), esquecer: vi.fn() },
     abrirSessao: vi.fn(({ ao, setup }) => {
-      const linha = { ao, setup, som: vi.fn(), pausa: vi.fn(), texto: vi.fn(), foto: vi.fn(), responder: vi.fn(), fechar: vi.fn() };
+      const linha = { ao, setup, som: vi.fn(), pausa: vi.fn(), texto: vi.fn(), responder: vi.fn(), fechar: vi.fn() };
       linhas.push(linha);
       return linha;
     }),
@@ -26,7 +26,7 @@ beforeEach(() => {
     motor: { definirNivel: vi.fn(), definirOlhar: vi.fn() },
     cartao: { mostrar: vi.fn(), visivel: () => false },
     legenda: { mostrar: vi.fn() },
-    agora: () => t,
+    aoConversar: vi.fn(), agora: () => t,
   };
   vivo = criarVivo(p);
 });
@@ -376,4 +376,150 @@ it('depois do tchau, só volta se chamarem pelo nome', async () => {
   expect(vivo.estado()).toBe('atento');
   p.nome.resposta = true; ouvir(1, true);
   expect(vivo.estado()).toBe('abrindo');
+});
+
+const responder = (dito) => { linha().ao.som(Q, 24000); linha().ao.ele(dito); linha().ao.fimDaVez(); passar(1500); };
+it('a própria voz não vira cara de pensando', async () => {
+  await conversar();
+  linha().ao.som(Q, 24000);
+  ouvir(20, true); // o detector pegaria a voz dele
+  linha().ao.fimDaVez();
+  passar(1500);
+  expect(p.detector.esquecer).toHaveBeenCalled();
+  expect(p.humor.atual()).toBe('ouvindo');
+  ouvir(10, true); ouvir(1);
+  expect(p.humor.atual()).toBe('pensando');
+});
+it('a IA repete a frase anterior sem ninguém ter falado: ele fica calado', async () => {
+  await conversar();
+  const frase = 'E esse WorkShop a gente vai verificar a OS? Do veículo e saber quais são as queixas do cliente, se é revisão, se é diagnóstico? E aí iniciar.';
+  passar(9000);
+  linha().ao.voce(frase);
+  responder('Isso mesmo!');
+  p.altofalante.tocar.mockClear(); p.legenda.mostrar.mockClear();
+  passar(2000);
+  linha().ao.voce(frase.replace('OS? Do', 'OS do'));
+  linha().ao.som(Q, 24000); linha().ao.ele('Perfeito.'); linha().ao.fimDaVez();
+  expect(p.altofalante.tocar).not.toHaveBeenCalled();
+  expect(p.legenda.mostrar).not.toHaveBeenCalled();
+  passar(9000); // agora deu tempo de ele repetir de verdade
+  linha().ao.voce(frase);
+  linha().ao.som(Q, 24000);
+  expect(p.altofalante.tocar).toHaveBeenCalledTimes(1);
+});
+it('disse que anotou e não anotou: é cobrado; se não fizer, a frase do dono é guardada como foi dita', async () => {
+  await conversar();
+  const licao = 'A Mercedes pede o teste de combustível porque o álcool danifica a bomba.';
+  linha().ao.voce(licao);
+  responder('Faz total sentido! Vou anotar essa dica de ouro.');
+  expect(linha().texto).toHaveBeenCalledTimes(1);
+  expect(linha().texto.mock.calls[0][0]).toContain(licao);
+  expect(p.executar).not.toHaveBeenCalled();
+  responder('Anotado!');
+  expect(p.executar).toHaveBeenCalledExactlyOnceWith('anotar', { tipo: 'licao', texto: licao });
+  expect(linha().texto).toHaveBeenCalledTimes(1);
+});
+it('anotou de verdade, ou a linha caiu antes: uma nota só', async () => {
+  await conversar();
+  const licao = 'O AKT é o teste de entrada, vem antes dos outros.';
+  await linha().ao.ferramentas([{ id: 'a', name: 'anotar', args: { texto: licao } }]);
+  linha().ao.voce(licao); // a transcrição às vezes chega depois
+  responder('Anotado: AKT.');
+  expect(linha().texto).not.toHaveBeenCalled();
+  passar(3000);
+  linha().ao.voce(licao);
+  responder('Anotei aqui.');
+  expect(linha().texto).toHaveBeenCalledTimes(1);
+  await linha().ao.ferramentas([{ id: 'b', name: 'anotar', args: { texto: licao } }]);
+  responder('Anotado.');
+  expect(p.executar).toHaveBeenCalledTimes(2);
+  passar(3000);
+  linha().ao.voce(licao);
+  responder('Vou guardar essa.');
+  vivo.tocar(); // encerra a conversa
+  expect(p.executar).toHaveBeenLastCalledWith('anotar', { tipo: 'licao', texto: licao });
+});
+it('o que conta como promessa de anotar', () => {
+  for (const s of ['Vou anotar essa dica de ouro.', 'Anotado!', 'Boa! Anotei aqui.', 'Tá anotado.', 'Anotado aqui, chefe.', 'Guardei essa.', 'Anotado: óleo 5,8 litros']) expect(prometeuAnotar(s), s).toBe(true);
+  for (const s of ['Me passa que eu anoto.', 'Não tenho isso anotado.', 'Quer que eu deixe anotado?', 'Posso anotar?', 'Já tenho anotado.', 'Me passa para eu anotar aqui!', 'Você anotou o torque ontem.', '']) expect(prometeuAnotar(s), s).toBe(false);
+});
+
+it('assunto que parte dele: parado, abre a linha e fala; conversando, espera a vez', async () => {
+  await vivo.ligar();
+  vivo.dizer('(acabou o óleo)');
+  passar(100);
+  expect(vivo.estado()).toBe('abrindo');
+  await respirar();
+  linha().ao.pronto();
+  expect(linha().texto).toHaveBeenCalledExactlyOnceWith('(acabou o óleo)');
+  linha().ao.som(Q, 24000);
+  vivo.dizer('(acabou a cura)');
+  vivo.dizer('(acabou o spray)');
+  passar(500); // ele está falando
+  expect(linha().texto).toHaveBeenCalledTimes(1);
+  linha().ao.fimDaVez();
+  ouvir(40, true); // o dono está falando
+  expect(linha().texto).toHaveBeenCalledTimes(1);
+  passar(600);
+  expect(linha().texto).toHaveBeenLastCalledWith('(acabou a cura) (acabou o spray)');
+  passar(3000);
+  expect(linha().texto).toHaveBeenCalledTimes(2);
+});
+
+it('rádio ligado ou gente falando sem parar: o aviso espera só seis segundos', async () => {
+  await conversar();
+  linha().ao.fimDaVez();
+  vivo.dizer('(acabou o óleo)');
+  ouvir(Math.floor((VEZ_MS - 500) / 32), true);
+  expect(linha().texto).not.toHaveBeenCalled();
+  ouvir(Math.ceil(1000 / 32), true);
+  expect(linha().texto).toHaveBeenCalledExactlyOnceWith('(acabou o óleo)');
+});
+
+it('a linha guardada não voltou: o recado não se perde', async () => {
+  await conversar();
+  linha().ao.retomada('h1');
+  linha().ao.som(Q, 24000); linha().ao.fimDaVez();
+  passar(QUIETO_MS + 2000);
+  vivo.dizer('(acabou o óleo)');
+  passar(100);
+  await respirar();
+  expect(linha().setup.retomar).toBe('h1');
+  linha().ao.fechou('1008');
+  await respirar();
+  expect(linha().setup.retomar).toBeNull();
+  linha().ao.pronto();
+  expect(linha().texto).toHaveBeenCalledExactlyOnceWith('(acabou o óleo)');
+});
+
+it('desligado, ninguém fala sozinho', async () => {
+  vivo.dizer('(x)');
+  await vivo.ligar();
+  passar(500);
+  expect(p.abrirSessao).not.toHaveBeenCalled();
+});
+
+it('diário: guarda o que foi com ele, uma vez só; papo dos outros fica de fora', async () => {
+  await conversar();
+  linha().ao.voce('E o almoço hoje?');
+  linha().ao.fimDaVez();
+  expect(p.aoConversar).not.toHaveBeenCalled();
+  linha().ao.voce('Kolbi, marca ');
+  linha().ao.voce('dez minutos');
+  await linha().ao.ferramentas([{ id: 'a', name: 'cronometro', args: {} }]);
+  linha().ao.ele('Dez minutos, ');
+  linha().ao.ele('contando.');
+  linha().ao.fimDaVez();
+  expect(p.aoConversar).toHaveBeenCalledExactlyOnceWith('Kolbi, marca dez minutos', 'Dez minutos, contando.');
+  linha().ao.ele('Ah, e o óleo?'); // ele continuou sem o dono falar
+  linha().ao.fimDaVez();
+  expect(p.aoConversar).toHaveBeenLastCalledWith('', 'Ah, e o óleo?');
+});
+
+it('diário: cortado no meio, guarda o que ele chegou a dizer', async () => {
+  await conversar();
+  linha().ao.voce('Kolbi, conta a história do M 254');
+  linha().ao.ele('O M 254 nasceu');
+  linha().ao.cortado();
+  expect(p.aoConversar).toHaveBeenCalledExactlyOnceWith('Kolbi, conta a história do M 254', 'O M 254 nasceu');
 });
