@@ -73,6 +73,21 @@ try {
     conferir(r > 1000, String(r));
     return `${r} letras`;
   });
+  await passo('reconhece a palavra Kolbi dentro do aparelho', async () => {
+    const r = await naPagina(`(async () => {
+      const { criarNome } = await import('${LOCAL}src/vivo/nome.js');
+      const nome = criarNome();
+      const comeco = performance.now();
+      while (!nome.pronto()) { if (performance.now() - comeco > 18000) return 'não ficou pronto'; await new Promise((ok) => setTimeout(ok, 100)); }
+      const ligou = performance.now();
+      const som = new Int16Array((await (await fetch('${LOCAL}tests/e2e/som/kolbi.wav')).arrayBuffer()).slice(44));
+      for (let i = 0; i + 512 <= som.length; i += 512) nome.ouvir(som.slice(i, i + 512), true);
+      for (let i = 0; i < 100; i++) { if (nome.ouvir(new Int16Array(512), false)) return JSON.stringify({ ligou_em_ms: Math.round(ligou - comeco), som_de_ms: som.length / 16, entendeu_em_ms: Math.round(performance.now() - ligou) }); await new Promise((ok) => setTimeout(ok, 50)); }
+      return 'não reconheceu';
+    })()`);
+    conferir(r.startsWith('{'), r);
+    return r;
+  });
   await passo('mexe no celular', async () => {
     const r = await naPagina(`(() => { const a = KolbiNativo.volume(0); const b = KolbiNativo.volume(15); const c = KolbiNativo.volume(-15); KolbiNativo.vibrar(50); KolbiNativo.brilho(0.2); KolbiNativo.brilho(-1);
       return JSON.stringify({ volume: [a, b, c], bateria: JSON.parse(KolbiNativo.bateria()), luz: KolbiNativo.luz(), lanterna: KolbiNativo.lanterna(false) }); })()`);
