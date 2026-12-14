@@ -36,6 +36,7 @@ import android.webkit.WebViewClient;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.List;
@@ -48,6 +49,7 @@ public final class Casa extends Activity implements SensorEventListener, Rosto.O
     private static final long TENTAR_MS = 10_000;
     private static final long ROTINA_MS = 10 * 60_000;
     private static final long TRANCAR_MS = 2000;
+    private static WeakReference<Casa> aberta = new WeakReference<>(null);
 
     private final Handler relogio = new Handler(Looper.getMainLooper());
     private final Runnable tentarDeNovo = () -> abrir(null);
@@ -67,6 +69,7 @@ public final class Casa extends Activity implements SensorEventListener, Rosto.O
     @SuppressLint("SetJavaScriptEnabled")
     @Override protected void onCreate(Bundle guardado) {
         super.onCreate(guardado);
+        ficarSo();
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         WindowManager.LayoutParams janela = getWindow().getAttributes();
         janela.layoutInDisplayCutoutMode = Build.VERSION.SDK_INT >= 30
@@ -96,6 +99,14 @@ public final class Casa extends Activity implements SensorEventListener, Rosto.O
         getSystemService(ConnectivityManager.class).registerDefaultNetworkCallback(rede);
         relogio.postDelayed(this::rotina, ROTINA_MS);
         if (faltaSentido()) requestPermissions(SENTIDOS, 1); else abrir(getIntent());
+    }
+
+    /** Aberto pelo ícone e depois posto como tela inicial, o Android abriria outra casa. Dois Kolbis gravariam a memória um por cima do outro: fica a mais nova. */
+    private void ficarSo() {
+        Casa outra = aberta.get();
+        // uma casa já destruída divide a identidade com a que nasce no lugar dela: fechar a velha fecharia esta
+        if (outra != null && !outra.isDestroyed()) outra.finishAndRemoveTask();
+        aberta = new WeakReference<>(this);
     }
 
     private boolean faltaSentido() {

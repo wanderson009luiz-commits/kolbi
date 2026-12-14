@@ -4,7 +4,7 @@ import { spawn } from 'node:child_process';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { adb, ate, esperar, foto, naFrente, naPagina, PACOTE, sh, situacao } from './cabo.mjs';
+import { adb, ate, esperar, foto, naFrente, naPagina, PACOTE, paginas, sh, situacao } from './cabo.mjs';
 
 const AQUI = dirname(fileURLToPath(import.meta.url));
 const RAIZ = join(AQUI, '..', '..');
@@ -29,6 +29,8 @@ async function passo(nome, fazer) {
 }
 const conferir = (certo, oque) => { if (!certo) throw new Error(oque); };
 const naCasa = () => ate('o Kolbi na frente', () => naFrente() === TELA, 60000);
+const peloIcone = () => sh(`monkey -p ${PACOTE} -c android.intent.category.LAUNCHER 1`);
+const telaInicial = () => sh('cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME').split('\n').at(-1).trim();
 
 const site = spawn(process.execPath, [join(RAIZ, 'node_modules', 'http-server', 'bin', 'http-server'), '-a', '127.0.0.1', '-p', '5190', '-c-1', '-s', RAIZ], { stdio: 'ignore' });
 try {
@@ -137,7 +139,7 @@ try {
     return naFrente();
   });
   await passo('abre pelo ícone e tranca de novo', async () => {
-    sh(`monkey -p ${PACOTE} -c android.intent.category.LAUNCHER 1`);
+    peloIcone();
     await naCasa();
     await ate('trancar de novo', async () => (await situacao()).trancado);
   });
@@ -146,6 +148,33 @@ try {
     await ate('deixar de ser dono', () => !/br\.kolbi/.test(sh('dpm list-owners')));
     const r = adb('uninstall', PACOTE).trim();
     conferir(r === 'Success', r);
+  });
+  await passo('sem ser dono, como tela inicial: pelo ícone e pelo Início há um Kolbi só', async () => {
+    adb('install', '-r', '-g', APK);
+    const era = telaInicial();
+    const umSo = async (como) => {
+      await naCasa();
+      await ate(`um Kolbi só ${como}`, async () => (await paginas()).length === 1);
+      await esperar(3000); // um segundo Kolbi demora a aparecer
+      const n = (await paginas()).length;
+      conferir(n === 1 && naFrente() === TELA, `${n} páginas ${como}, na frente ${naFrente()}`);
+    };
+    peloIcone();
+    await umSo('pelo ícone');
+    sh(`cmd package set-home-activity ${TELA}`);
+    for (let i = 0; i < 2; i++) {
+      sh('input keyevent KEYCODE_HOME');
+      await umSo('pelo Início');
+      sh('am start -a android.settings.SETTINGS');
+      await ate('sair para outro app', () => naFrente() !== TELA);
+      sh('input keyevent KEYCODE_HOME');
+      await umSo('voltando de outro app');
+      peloIcone();
+      await umSo('pelo ícone, já sendo a tela inicial');
+    }
+    sh(`cmd package set-home-activity ${era}`);
+    conferir(telaInicial() === era, `a tela inicial ficou ${telaInicial()}`);
+    return era;
   });
   console.log('TUDO CERTO');
 } finally {

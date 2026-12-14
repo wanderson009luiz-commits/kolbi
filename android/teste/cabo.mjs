@@ -22,12 +22,16 @@ export async function ate(oque, teste, ms = 30000) {
   throw new Error(`não aconteceu: ${oque} (${ultimo})`);
 }
 
-/** Roda código na página aberta no app e devolve o resultado. Aceita promessa. */
-export async function naPagina(codigo) {
+/** As páginas vivas dentro do app. O certo é uma: duas são dois Kolbis disputando a mesma memória. */
+export async function paginas() {
   const pid = sh(`pidof ${PACOTE}`);
   adb('forward', `tcp:${PORTA}`, `localabstract:webview_devtools_remote_${pid}`);
-  const paginas = await (await fetch(`http://127.0.0.1:${PORTA}/json`)).json();
-  const alvo = paginas.find((p) => p.type === 'page');
+  return (await (await fetch(`http://127.0.0.1:${PORTA}/json`)).json()).filter((p) => p.type === 'page');
+}
+
+/** Roda código na página aberta no app e devolve o resultado. Aceita promessa. */
+export async function naPagina(codigo) {
+  const [alvo] = await paginas();
   if (!alvo) throw new Error('nenhuma página aberta');
   const linha = new WebSocket(alvo.webSocketDebuggerUrl);
   try {
