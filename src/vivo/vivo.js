@@ -67,6 +67,7 @@ export function criarVivo({
   let falhas = 0;
   let quedas = []; // horas em que a linha caiu no meio da conversa
   let naoAbrirAntes = 0;
+  let soPeloNomeAte = 0; // depois do tchau, só volta se for chamado
   let mudo = false;
   let descartarSom = false;
   let vezDele = false; // do primeiro som até ele acabar a frase
@@ -241,7 +242,7 @@ export function criarVivo({
       anel.push(som);
       if (anel.length > FRASE_MAXIMA) anel.shift();
       const peloNomeAgora = nome?.ouvir(som, db > Math.max(SILENCIO_DB, piso + ALTO_DB)) ?? null; // null: este aparelho não sabe
-      const comEle = fala && (peloNomeAgora === null || corpo?.deFrente());
+      const comEle = fala && t >= soPeloNomeAte && (peloNomeAgora === null || corpo?.deFrente());
       if (!(peloNomeAgora || comEle) || t < naoAbrirAntes) return;
       const frase = peloNomeAgora ? Math.max(PRE_ROLO, n - comecoDaFrase + 10) : PRE_ROLO;
       abrir('voz', anel.slice(-frase));
@@ -278,7 +279,7 @@ export function criarVivo({
       const parado = t - ultimo;
       const limite = respondeu ? QUIETO_MS : SEM_RESPOSTA_MS;
       const ouvindoAinda = falaAgora && parado < limite + 15000;
-      if (fecharAoCalar && t - falouEm > 800 && t - respondeuEm > 2500) { encerrar(); naoAbrirAntes = t + 8000; respondeuEm = -Infinity; abriuEm = -Infinity; falouEm = -Infinity; }
+      if (fecharAoCalar && t - falouEm > 800 && t - respondeuEm > 2500) { encerrar(); soPeloNomeAte = t + 8000; respondeuEm = -Infinity; abriuEm = -Infinity; falouEm = -Infinity; }
       else if (parado > limite && !ouvindoAinda) {
         aToa = respondeu ? 0 : aToa + 1;
         detector.exigir(Math.min(6, aToa * 2));

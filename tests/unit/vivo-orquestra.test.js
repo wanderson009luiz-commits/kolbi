@@ -362,3 +362,18 @@ it('segue o rosto com os olhos e só dorme quando está sozinho', async () => {
   p.corpo.junto = true; p.corpo.escuro = true; passar(100);
   expect(p.humor.atual()).toBe('sono');
 });
+it('depois do tchau, só volta se chamarem pelo nome', async () => {
+  comNome(); comCorpo();
+  await vivo.ligar();
+  ouvir(1, true);
+  await respirar();
+  linha().ao.pronto();
+  linha().ao.som(new Int16Array(2400), 24000);
+  vivo.dormir();
+  passar(4000);
+  expect(vivo.estado()).toBe('atento');
+  ouvir(10, true);
+  expect(vivo.estado()).toBe('atento');
+  p.nome.resposta = true; ouvir(1, true);
+  expect(vivo.estado()).toBe('abrindo');
+});
