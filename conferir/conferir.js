@@ -59,6 +59,9 @@ export function itens(base = BASE_REAL) {
     return `${siglas.length > 0 ? siglas.map(familia).join(' / ') : 'Outros'} · ${serie}`;
   };
 
+  // a resposta vale para a linha e para o grupo que aparece na tela: se a família da série mudar, o certo cai
+  const assinarNaTela = (l) => JSON.stringify([assinar(l), grupoDa(l.serie)]);
+
   // linhas iguais de roda, pneu, freio e arrefecimento em mais de uma série
   const chaveDe = (d) => JSON.stringify([d.campo, d.valor, d.detalhe, d.fala]);
   const porChave = new Map();
@@ -66,11 +69,11 @@ export function itens(base = BASE_REAL) {
   const juntas = new Map([...porChave].filter(([, linhas]) => linhas.length > 1));
 
   const itemDeVersao = (v) => ({
-    id: v.id, ids: [v.id], assinaturas: { [v.id]: assinar(v) }, grupo: grupoDa(v.serie), titulo: `${v.modelo} · ${anos(v.de, v.ate)}`, rotulo: 'Motor',
+    id: v.id, ids: [v.id], assinaturas: { [v.id]: assinarNaTela(v) }, grupo: grupoDa(v.serie), titulo: `${v.modelo} · ${anos(v.de, v.ate)}`, rotulo: 'Motor',
     valor: v.motor, detalhe: v.resumo, fontes: fontesDe([v]), situacao: v.situacao,
   });
   const itemDeDado = (d) => ({
-    id: d.id, ids: [d.id], assinaturas: { [d.id]: assinar(d) }, grupo: grupoDa(d.serie),
+    id: d.id, ids: [d.id], assinaturas: { [d.id]: assinarNaTela(d) }, grupo: grupoDa(d.serie),
     titulo: `${d.modelos === null ? `Todos os modelos ${d.serie}` : d.modelos.join(', ')} · ${anos(d.de, d.ate)}`,
     rotulo: ROTULOS[d.campo], valor: d.valor, detalhe: d.detalhe, fontes: fontesDe([d]), situacao: d.situacao,
   });
@@ -78,7 +81,7 @@ export function itens(base = BASE_REAL) {
     const [d] = linhas;
     const quem = linhas.map((l) => [grupoDa(l.serie), l.modelos === null ? null : l.modelos.join(', '), anos(l.de, l.ate)].filter(Boolean).join(' · '));
     return {
-      id: d.id, ids: linhas.map((l) => l.id), assinaturas: Object.fromEntries(linhas.map((l) => [l.id, assinar(l)])),
+      id: d.id, ids: linhas.map((l) => l.id), assinaturas: Object.fromEntries(linhas.map((l) => [l.id, assinarNaTela(l)])),
       grupo: GRUPO_VARIAS, titulo: `Vale para ${linhas.length} séries`, linhas: quem,
       rotulo: ROTULOS[d.campo], valor: d.valor, detalhe: d.detalhe, fontes: fontesDe(linhas), situacao: situacaoJunta(linhas),
     };
@@ -249,7 +252,7 @@ async function copiarTexto(texto) {
 
 const AVISO_WIS = 'Use o manual do carro ou o BeVo. Não copie do WIS.';
 
-/** Depois que a página anda sozinha para o próximo item, nenhum Certo ou Errado responde por este tempo: o toque duplo não marca o que ele não leu. */
+/** Depois de um toque que move a página ou muda o que está debaixo do dedo, nenhum Certo ou Errado responde por este tempo: o toque duplo não marca o que ele não leu. */
 export const PAUSA_DEPOIS_DE_ANDAR_MS = 700;
 
 function iniciar() {
@@ -283,6 +286,7 @@ function iniciar() {
   /** @type {Map<object, {cartao: HTMLElement, atualizar: () => void}>} */
   const cartoes = new Map();
   let pausadoAte = 0;
+  const pausar = () => { pausadoAte = performance.now() + PAUSA_DEPOIS_DE_ANDAR_MS; };
 
   function proximoSemResposta(depoisDe) {
     const i = lista.indexOf(depoisDe);
@@ -330,6 +334,7 @@ function iniciar() {
 
     const tocar = (estado) => {
       if (performance.now() < pausadoAte) return;
+      pausar();
       const atual = situacaoDoItem(item, respostas).estado;
       if (atual === estado) respostas = desfazer(respostas, item);
       else respostas = responder(respostas, item, estado, estado === 'errado' ? textoDigitado(item) : '');
@@ -343,7 +348,6 @@ function iniciar() {
         // a mão está suja: o próximo número sobe sozinho para a tela
         const proximo = proximoSemResposta(item);
         const destino = proximo ? cartoes.get(proximo).cartao : document.getElementById('sem-numero');
-        pausadoAte = performance.now() + PAUSA_DEPOIS_DE_ANDAR_MS;
         destino.scrollIntoView({ block: 'start' });
       }
     };
@@ -401,13 +405,13 @@ function iniciar() {
   const botoesIndice = grupos.map((g) => {
     const feitos = h('span', { class: 'serie-feitos' });
     const botao = h('button', { type: 'button', class: 'serie', 'data-teste': 'serie' }, h('span', { class: 'serie-nome', texto: g.nome }), feitos);
-    botao.addEventListener('click', () => g.secao.scrollIntoView({ block: 'start' }));
+    botao.addEventListener('click', () => { pausar(); g.secao.scrollIntoView({ block: 'start' }); });
     indice.append(botao);
     return { g, botao, feitos };
   });
   if (listaFaltas.length > 0) {
     const botao = h('button', { type: 'button', class: 'serie', 'data-teste': 'serie' }, h('span', { class: 'serie-nome', texto: 'Ainda sem número' }));
-    botao.addEventListener('click', () => document.getElementById('sem-numero').scrollIntoView({ block: 'start' }));
+    botao.addEventListener('click', () => { pausar(); document.getElementById('sem-numero').scrollIntoView({ block: 'start' }); });
     indice.append(botao);
   }
   const atualizarIndice = () => {
@@ -424,7 +428,7 @@ function iniciar() {
     atualizarContador();
   };
 
-  document.getElementById('ir-series').addEventListener('click', () => document.getElementById('indice-bloco').scrollIntoView({ block: 'start' }));
+  document.getElementById('ir-series').addEventListener('click', () => { pausar(); document.getElementById('indice-bloco').scrollIntoView({ block: 'start' }); });
 
   // copiar: a mensagem e a caixa moram na barra, para aparecer de qualquer ponto da página
   const mensagem = document.getElementById('mensagem');
@@ -432,7 +436,7 @@ function iniciar() {
   const caixaTexto = document.getElementById('resultado');
   let apagaMensagem = null;
   const dizer = (texto) => { mensagem.textContent = texto; clearTimeout(apagaMensagem); };
-  document.getElementById('fechar').addEventListener('click', () => { caixaCopia.hidden = true; dizer(''); });
+  document.getElementById('fechar').addEventListener('click', () => { pausar(); caixaCopia.hidden = true; dizer(''); });
   document.getElementById('copiar').addEventListener('click', async () => {
     const texto = resumo(lista, respostas, preenchidas(listaFaltas, textos));
     if (await copiarTexto(texto)) {

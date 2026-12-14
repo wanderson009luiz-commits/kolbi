@@ -205,6 +205,7 @@ test('índice: tocar leva ao começo do grupo, com o título abaixo da barra, e 
   }
   const g = grupos[0];
   const primeiro = lista.find((i) => i.grupo === g);
+  await page.waitForTimeout(PAUSA_DEPOIS_DE_ANDAR_MS + 150);
   await doItem(page, primeiro).getByTestId('certo').click();
   await expect(page.getByTestId('serie').first()).toContainText(`1 de ${lista.filter((x) => x.grupo === g).length}`);
   await expect(page.getByTestId('contador')).toHaveText(`1 de ${total} conferidos`);
@@ -329,14 +330,17 @@ test('o que ele digitou volta ao marcar Errado de novo, mesmo depois de passar p
   const item = doItem(page, unico);
   await item.getByTestId('errado').click();
   await page.keyboard.type('6,5 L');
+  await page.waitForTimeout(PAUSA_DEPOIS_DE_ANDAR_MS + 150);
   await item.getByTestId('errado').click(); // desfaz
   await expect(item.getByTestId('errado')).toHaveAttribute('aria-pressed', 'false');
+  await page.waitForTimeout(PAUSA_DEPOIS_DE_ANDAR_MS + 150);
   await item.getByTestId('certo').click();
   await page.waitForTimeout(PAUSA_DEPOIS_DE_ANDAR_MS + 150);
   await page.getByTestId('copiar').click();
   let linhas = (await page.evaluate(() => navigator.clipboard.readText())).split(/\r?\n/);
   expect(linhas).toContain(`${unico.id} (${unico.valor}): certo`);
   expect(linhas.join('\n')).not.toContain('6,5 L');
+  await page.waitForTimeout(PAUSA_DEPOIS_DE_ANDAR_MS + 150);
   await item.getByTestId('errado').click();
   await expect(item.getByLabel('Qual é o certo?')).toHaveValue('6,5 L');
   await page.reload();
@@ -390,4 +394,128 @@ test('item de várias séries: uma linha por série, com o modelo quando há e o
   ]);
   const r150 = lista.find((i) => i.rotulo === 'Parafuso da roda' && i.valor === '150 Nm' && i.ids.length > 1);
   await expect(doItem(page, r150).getByTestId('series').getByText('GLC · X253 · GLC 220 d · todos os anos')).toHaveCount(1);
+});
+
+// ---------------------------------------------------------------- 0.2.1: toque duplo em qualquer botão que mexe a tela
+
+const DEPOIS_DE_PAUSAR = PAUSA_DEPOIS_DE_ANDAR_MS + 150;
+const dois = async (page, x, y) => {
+  await page.touchscreen.tap(x, y);
+  await page.waitForTimeout(120);
+  await page.touchscreen.tap(x, y);
+};
+const nenhumMarcado = (page) => expect(page.getByTestId('contador')).toHaveText(`0 de ${total} conferidos`);
+
+test('toque duplo em cada botão do índice: o segundo toque cai num Certo ou Errado e não marca nada', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto('/conferir/');
+  let testados = 0;
+  for (let i = 0; i <= grupos.length; i++) {
+    // acha um ponto onde, depois que o índice levar ao grupo, um Certo ou Errado vai estar, e põe o botão do índice nesse ponto
+    const ponto = await page.evaluate((n) => {
+      const botao = document.querySelectorAll('[data-teste="serie"]')[n];
+      const destino = document.querySelectorAll('[data-teste="grupo"], [data-teste="sem-numero"]')[n];
+      const antes = window.scrollY;
+      const barra = document.getElementById('barra').getBoundingClientRect().bottom;
+      const centro = () => { const r = botao.getBoundingClientRect(); return r.top + r.height / 2; };
+      const doBotao = botao.getBoundingClientRect();
+      const y0 = centro();
+      destino.scrollIntoView({ block: 'start' });
+      const candidatos = [...document.querySelectorAll('[data-teste="certo"], [data-teste="errado"]')].map((b) => b.getBoundingClientRect())
+        .filter((r) => r.top >= barra && r.bottom <= window.innerHeight && r.left + r.width / 2 > doBotao.left && r.left + r.width / 2 < doBotao.right)
+        .map((r) => ({ x: r.left + r.width / 2, y: r.top + r.height / 2 }));
+      window.scrollTo(0, antes);
+      const maximo = document.documentElement.scrollHeight - window.innerHeight;
+      for (const c of candidatos) {
+        const novo = antes + (y0 - c.y);
+        if (novo < 0 || novo > maximo || c.y < barra + 4) continue;
+        window.scrollTo(0, novo);
+        if (Math.abs(centro() - c.y) < 1 && botao.contains(document.elementFromPoint(c.x, c.y))) return c;
+      }
+      return null;
+    }, i);
+    // os primeiros botões do índice ficam acima de qualquer Certo ou Errado que o grupo mostre: ali não há ponto onde o defeito apareça
+    if (ponto === null) continue;
+    testados += 1;
+    await dois(page, ponto.x, ponto.y);
+    await nenhumMarcado(page);
+    await page.waitForTimeout(DEPOIS_DE_PAUSAR);
+  }
+  expect(testados).toBeGreaterThanOrEqual(grupos.length - 3);
+});
+
+test('toque duplo em Fechar, com a página rolada até três cartões: o segundo toque não marca nenhum item', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  for (const k of [5, 30, 70]) {
+    await page.goto('/conferir/'); // a permissão de copiar fica negada: a caixa abre
+    await page.getByTestId('copiar').click();
+    await expect(page.getByTestId('resultado')).toBeVisible();
+    const ponto = await page.evaluate(async (n) => {
+      const quadro = () => new Promise((ok) => requestAnimationFrame(() => requestAnimationFrame(ok)));
+      const caixa = document.getElementById('caixa-copia');
+      window.scrollTo(0, 1500); // a barra só fica presa no alto com a página rolada
+      await quadro();
+      const f = document.getElementById('fechar').getBoundingClientRect();
+      const p = { x: f.left + f.width / 2, y: f.top + f.height / 2 };
+      const botoes = [...document.querySelectorAll('[data-ids]')][n].querySelectorAll('[data-teste="certo"], [data-teste="errado"]');
+      const botao = [...botoes].find((b) => { const r = b.getBoundingClientRect(); return r.left < p.x && r.right > p.x; });
+      // com a caixa fechada, põe esse botão sob o dedo; depois reabre e confere que o ponto do Fechar não se mexeu
+      for (let volta = 0; volta < 3; volta++) {
+        caixa.hidden = true;
+        await quadro();
+        const r = botao.getBoundingClientRect();
+        window.scrollBy(0, r.top + r.height / 2 - p.y);
+        await quadro();
+        caixa.hidden = false;
+        await quadro();
+        caixa.hidden = true;
+        await quadro();
+        const sob = document.elementFromPoint(p.x, p.y);
+        caixa.hidden = false;
+        await quadro();
+        if (sob === botao) return p;
+      }
+      return null;
+    }, k);
+    expect(ponto, `cartão ${k}`).not.toBeNull();
+    await dois(page, ponto.x, ponto.y);
+    await expect(page.getByTestId('resultado')).toBeHidden();
+    await nenhumMarcado(page);
+  }
+});
+
+test('toque duplo em Errado: o item continua errado, com o campo aberto', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto('/conferir/');
+  const item = doItem(page, lista[8]);
+  await item.scrollIntoViewIfNeeded();
+  const r = await item.getByTestId('errado').boundingBox();
+  await dois(page, r.x + r.width / 2, r.y + r.height / 2);
+  await expect(item.getByTestId('errado')).toHaveAttribute('aria-pressed', 'true');
+  await expect(item.getByLabel('Qual é o certo?')).toBeVisible();
+  await expect(page.getByTestId('contador')).toHaveText(`1 de ${total} conferidos`);
+});
+
+test('Certo num item e, 120 ms depois, toque onde está o Errado do seguinte: só o primeiro fica marcado', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto('/conferir/');
+  const item = lista[12];
+  const proximo = lista[13];
+  const [certo, errado] = await page.evaluate(([ids, idsProximo]) => {
+    const q = (v) => document.querySelector(`[data-ids="${v.join(' ')}"]`);
+    const barra = document.getElementById('barra').getBoundingClientRect().bottom;
+    const prox = q(idsProximo);
+    const e = prox.querySelector('[data-teste="errado"]').getBoundingClientRect();
+    const topo = prox.getBoundingClientRect().top;
+    q(ids).scrollIntoView({ block: 'center' });
+    const c = q(ids).querySelector('[data-teste="certo"]').getBoundingClientRect();
+    // o cartão do seguinte vai parar logo abaixo da barra, como no scrollIntoView do Certo
+    return [[c.left + c.width / 2, c.top + c.height / 2], [e.left + e.width / 2, barra + 8 + (e.top - topo) + e.height / 2]];
+  }, [item.ids, proximo.ids]);
+  await page.touchscreen.tap(...certo);
+  await page.waitForTimeout(120);
+  await page.touchscreen.tap(...errado);
+  await expect(page.getByTestId('contador')).toHaveText(`1 de ${total} conferidos`);
+  await expect(doItem(page, item).getByTestId('certo')).toHaveAttribute('aria-pressed', 'true');
+  await expect(doItem(page, proximo).getByTestId('errado')).toHaveAttribute('aria-pressed', 'false');
 });

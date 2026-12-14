@@ -133,7 +133,7 @@ describe('respostas', () => {
 
   it('responder guarda por id, com a assinatura da linha vista', () => {
     const r = responder({}, oleo, 'errado', '6,5 L');
-    expect(r['w1-oleo']).toEqual({ estado: 'errado', texto: '6,5 L', assinatura: assinar(pequena().DADOS[0]) });
+    expect(r['w1-oleo']).toEqual({ estado: 'errado', texto: '6,5 L', assinatura: oleo.assinaturas['w1-oleo'] });
     expect(situacaoDoItem(oleo, r)).toEqual({ estado: 'errado', texto: '6,5 L', mudou: false });
   });
 
@@ -167,6 +167,11 @@ describe('respostas', () => {
     expect(situacaoDoItem(item, r).estado).toBe('certo');
     const v = certoComBase((b) => { b.VERSOES[0].fontes = ['c']; b.VERSOES[0].situacao = 'confirmado'; }, 'v1');
     expect(situacaoDoItem(v.item, v.r).estado).toBe('certo');
+  });
+
+  it('mudar a família de uma série (modelo nas VERSOES) derruba o certo dos dados dela', () => {
+    const { r, item } = certoComBase((b) => { b.VERSOES[0].modelo = 'GLC 200'; }, 'w1-oleo');
+    expect(situacaoDoItem(item, r)).toEqual({ estado: null, texto: '', mudou: true });
   });
 
   it('item juntado: mudar uma só das linhas derruba a resposta do item', () => {
