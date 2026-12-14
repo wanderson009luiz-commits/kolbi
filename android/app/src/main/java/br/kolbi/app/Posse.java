@@ -9,6 +9,7 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.os.UserManager;
 import android.provider.Settings;
 import android.util.Log;
 
@@ -48,6 +49,7 @@ final class Posse {
         tentar("desligar", () -> d.setLockTaskFeatures(eu, DevicePolicyManager.LOCK_TASK_FEATURE_GLOBAL_ACTIONS)); // o botão de desligar continua
         tentar("bloqueio", () -> d.setKeyguardDisabled(eu, true));
         tentar("barra", () -> d.setStatusBarDisabled(eu, true));
+        tentar("avisos", () -> d.addUserRestriction(eu, UserManager.DISALLOW_SYSTEM_ERROR_DIALOGS)); // "o app X parou" não cobre os olhos dele
         tentar("acordado", () -> d.setGlobalSetting(eu, Settings.Global.STAY_ON_WHILE_PLUGGED_IN, "7"));
         tentar("inicio", () -> {
             IntentFilter f = new IntentFilter(Intent.ACTION_MAIN);
@@ -58,8 +60,11 @@ final class Posse {
         tentar("sistema", () -> d.setSystemUpdatePolicy(eu, SystemUpdatePolicy.createWindowedInstallPolicy(60, 240))); // 1 h às 4 h
     }
 
-    static void trancar(Activity a) {
-        if (noComando(a) && !livre(a) && !trancado(a)) tentar("trancar", a::startLockTask);
+    /** @return true se falta trancar: vale tentar de novo daqui a pouco. */
+    static boolean trancar(Activity a) {
+        if (!noComando(a) || livre(a) || trancado(a)) return false;
+        tentar("trancar", a::startLockTask);
+        return true;
     }
 
     /** Solta a tela e as barras; o celular volta ao normal até o Kolbi ser aberto de novo pelo ícone. */
@@ -71,6 +76,7 @@ final class Posse {
         ComponentName eu = dono(a);
         tentar("inicio", () -> d.clearPackagePersistentPreferredActivities(eu, a.getPackageName()));
         tentar("barra", () -> d.setStatusBarDisabled(eu, false));
+        tentar("avisos", () -> d.clearUserRestriction(eu, UserManager.DISALLOW_SYSTEM_ERROR_DIALOGS));
         tentar("bloqueio", () -> d.setKeyguardDisabled(eu, false));
     }
 

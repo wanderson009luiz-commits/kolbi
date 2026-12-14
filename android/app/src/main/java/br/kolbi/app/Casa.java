@@ -47,9 +47,11 @@ public final class Casa extends Activity implements SensorEventListener, Rosto.O
     private static final String[] SENTIDOS = {Manifest.permission.RECORD_AUDIO, Manifest.permission.CAMERA};
     private static final long TENTAR_MS = 10_000;
     private static final long ROTINA_MS = 10 * 60_000;
+    private static final long TRANCAR_MS = 2000;
 
     private final Handler relogio = new Handler(Looper.getMainLooper());
     private final Runnable tentarDeNovo = () -> abrir(null);
+    private final Runnable trancar = this::trancar;
     private WebView web;
     private Rosto rosto;
     private boolean seguindoRosto;
@@ -106,7 +108,7 @@ public final class Casa extends Activity implements SensorEventListener, Rosto.O
     @Override protected void onNewIntent(Intent i) {
         super.onNewIntent(i);
         setIntent(i);
-        if (i.hasCategory(Intent.CATEGORY_LAUNCHER)) { Posse.livre(this, false); Posse.assumir(this); Posse.trancar(this); }
+        if (i.hasCategory(Intent.CATEGORY_LAUNCHER)) { Posse.livre(this, false); Posse.assumir(this); }
         if (i.hasExtra("convite") || i.hasExtra("endereco")) abrir(i);
     }
 
@@ -237,16 +239,19 @@ public final class Casa extends Activity implements SensorEventListener, Rosto.O
         }
     }
 
-    @Override public void onWindowFocusChanged(boolean tem) {
-        super.onWindowFocusChanged(tem);
-        if (!tem) return;
-        telaCheia();
-        Posse.trancar(this); // só com a tela na frente o Android aceita
+    @Override public void onWindowFocusChanged(boolean tem) { super.onWindowFocusChanged(tem); if (tem) telaCheia(); }
+
+    /** Logo ao abrir, o Android ainda pode recusar: insiste até trancar. */
+    private void trancar() {
+        relogio.removeCallbacks(trancar);
+        if (Posse.trancar(this)) relogio.postDelayed(trancar, TRANCAR_MS);
     }
 
     @Override protected void onResume() {
         super.onResume();
         web.onResume();
+        telaCheia();
+        trancar();
         if (seguindoRosto) rosto.ligar();
         SensorManager sensores = getSystemService(SensorManager.class);
         Sensor claridade = sensores.getDefaultSensor(Sensor.TYPE_LIGHT);
@@ -256,6 +261,7 @@ public final class Casa extends Activity implements SensorEventListener, Rosto.O
     @Override protected void onPause() {
         super.onPause();
         web.onPause();
+        relogio.removeCallbacks(trancar);
         rosto.desligar();
         getSystemService(SensorManager.class).unregisterListener(this);
     }
