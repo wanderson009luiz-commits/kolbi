@@ -4,3 +4,8 @@ playwright-report/
 _site/
 docs/
 teste-voz/exports/
+android/.gradle/
+android/**/build/
+android/teste/saida/
+*.apk
+*.p12

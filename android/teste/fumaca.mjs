@@ -1,0 +1,131 @@
+// Prova do app num celular de mentira (emulador), do jeito que vai ser no A54:
+// instala, vira dono do aparelho, tranca, ouve, sobrevive a reinício e à falta de internet, e sabe devolver o celular.
+import { spawn } from 'node:child_process';
+import { mkdirSync, writeFileSync } from 'node:fs';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { adb, ate, esperar, foto, naFrente, naPagina, PACOTE, sh, situacao } from './cabo.mjs';
+
+const AQUI = dirname(fileURLToPath(import.meta.url));
+const RAIZ = join(AQUI, '..', '..');
+const SAIDA = join(AQUI, 'saida');
+const APK = join(AQUI, 'kolbi.apk');
+const TELA = `${PACOTE}/.Casa`;
+const LOCAL = 'http://localhost:5190/';
+mkdirSync(SAIDA, { recursive: true });
+
+let n = 0;
+async function passo(nome, fazer) {
+  n++;
+  const numero = String(n).padStart(2, '0');
+  try {
+    const r = await fazer();
+    console.log(`ok ${numero} ${nome}${r ? ` — ${r}` : ''}`);
+  } catch (e) {
+    console.log(`FALHOU ${numero} ${nome}: ${e.message}`);
+    try { foto(join(SAIDA, `falha-${numero}.png`)); } catch { /* sem tela */ }
+    throw e;
+  }
+}
+const conferir = (certo, oque) => { if (!certo) throw new Error(oque); };
+const naCasa = () => ate('o Kolbi na frente', () => naFrente() === TELA, 60000);
+
+const site = spawn(process.execPath, [join(RAIZ, 'node_modules', 'http-server', 'bin', 'http-server'), '-a', '127.0.0.1', '-p', '5190', '-c-1', '-s', RAIZ], { stdio: 'ignore' });
+try {
+  await passo('instala', () => adb('install', '-r', '-g', APK).trim().split('\n').at(-1));
+  await passo('vira dono do aparelho', () => { const r = sh(`dpm set-device-owner ${PACOTE}/.Dono`); conferir(/Success/.test(r), r); });
+
+  await passo('sem internet mostra o aviso e volta sozinho', async () => {
+    sh('svc wifi disable; svc data disable');
+    await esperar(4000);
+    sh(`am start -n ${TELA}`);
+    await naCasa();
+    await ate('o aviso de sem internet', async () => /sem internet/.test(await naPagina('document.body.innerText')));
+    foto(join(SAIDA, 'sem-internet.png'));
+    sh('svc wifi enable; svc data enable');
+    await ate('a página de verdade', async () => (await naPagina('location.href')).startsWith('https://wanderson009luiz-commits.github.io/kolbi/'), 90000);
+  });
+
+  await passo('abre a página desta versão', async () => {
+    adb('reverse', 'tcp:5190', 'tcp:5190');
+    sh(`am start -n ${TELA} --es endereco ${LOCAL}`);
+    await ate('a página local', async () => (await naPagina('location.href')) === LOCAL && await naPagina('document.body.dataset.expressao'));
+    await esperar(2000);
+    foto(join(SAIDA, 'kolbi.png'));
+  });
+  await passo('está no comando e trancado', async () => { const s = await ate('trancar', async () => { const x = await situacao(); return x.trancado && x; }); conferir(s.no_comando, JSON.stringify(s)); return JSON.stringify(s); });
+  await passo('som sai sem toque', async () => { const e = await naPagina('(async () => { const c = new AudioContext(); await new Promise((ok) => setTimeout(ok, 500)); const e = c.state; c.close(); return e; })()'); conferir(e === 'running', e); });
+  await passo('microfone abre sem pergunta', async () => {
+    const r = await naPagina(`navigator.mediaDevices.getUserMedia({ audio: true }).then((f) => { const t = f.getAudioTracks()[0]; const r = t.readyState; t.stop(); return r; }, (e) => e.name)`);
+    conferir(r === 'live', r);
+    return sh('dumpsys audio | grep -m1 -i "mode owner\\|mMode\\|- Requested mode"');
+  });
+  await passo('câmera abre sem pergunta e tira foto', async () => {
+    const r = await naPagina(`import('${LOCAL}src/vivo/camera.js').then((m) => m.tirarFoto({})).then((f) => f.length, (e) => e.name)`);
+    conferir(r > 1000, String(r));
+    return `${r} letras`;
+  });
+  await passo('mexe no celular', async () => {
+    const r = await naPagina(`(() => { const a = KolbiNativo.volume(0); const b = KolbiNativo.volume(15); const c = KolbiNativo.volume(-15); KolbiNativo.vibrar(50); KolbiNativo.brilho(0.2); KolbiNativo.brilho(-1);
+      return JSON.stringify({ volume: [a, b, c], bateria: JSON.parse(KolbiNativo.bateria()), luz: KolbiNativo.luz(), lanterna: KolbiNativo.lanterna(false) }); })()`);
+    const v = JSON.parse(r);
+    conferir(v.volume[1] > v.volume[0] || v.volume[0] === 100, r);
+    conferir(v.bateria.por_cento > 0, r);
+    return r;
+  });
+  await passo('procura rosto sem derrubar nada', async () => {
+    await naPagina('window.kolbiAparelho = (f) => { window.fatos = [...(window.fatos ?? []), f]; }; KolbiNativo.rosto(true)');
+    await esperar(6000);
+    const fatos = await naPagina('JSON.stringify((window.fatos ?? []).slice(-2))');
+    await naPagina('KolbiNativo.rosto(false)');
+    return `${fatos ?? 'sem fatos'} ${sh('logcat -d -s kolbi | grep rosto | tail -1')}`;
+  });
+  await passo('início, voltar e recentes não tiram ele da tela', async () => {
+    for (const tecla of ['KEYCODE_HOME', 'KEYCODE_BACK', 'KEYCODE_APP_SWITCH']) { sh(`input keyevent ${tecla}`); await esperar(1500); conferir(naFrente() === TELA, `${tecla} levou para ${naFrente()}`); }
+  });
+  await passo('abre o Wi-Fi e volta', async () => {
+    await naPagina('KolbiNativo.wifi()');
+    await ate('a tela de Wi-Fi', () => /settings/i.test(naFrente()));
+    foto(join(SAIDA, 'wifi.png'));
+    sh('input keyevent KEYCODE_BACK');
+    await naCasa();
+  });
+  await passo('instalar por cima traz ele de volta', async () => { adb('install', '-r', APK); await naCasa(); });
+
+  await passo('liga o celular e ele abre sozinho', async () => {
+    adb('reboot');
+    await esperar(15000);
+    adb('wait-for-device');
+    await ate('o celular ligar', () => sh('getprop sys.boot_completed') === '1', 240000);
+    await naCasa();
+    await ate('trancar depois de ligar', async () => (await situacao()).trancado, 90000);
+    await esperar(3000);
+    foto(join(SAIDA, 'depois-de-ligar.png'));
+  });
+
+  await passo('solta o celular quando o dono pede', async () => {
+    await naPagina('KolbiNativo.sair()');
+    await ate('sair da frente', () => naFrente() !== TELA);
+    await esperar(1500);
+    foto(join(SAIDA, 'solto.png'));
+    sh('input keyevent KEYCODE_HOME');
+    await esperar(2000);
+    conferir(naFrente() !== TELA, 'o início ainda é o Kolbi');
+    return naFrente();
+  });
+  await passo('abre pelo ícone e tranca de novo', async () => {
+    sh(`monkey -p ${PACOTE} -c android.intent.category.LAUNCHER 1`);
+    await naCasa();
+    await ate('trancar de novo', async () => (await situacao()).trancado);
+  });
+  await passo('devolve o celular e pode ser desinstalado', async () => {
+    await naPagina('KolbiNativo.devolver()').catch(() => {});
+    await ate('deixar de ser dono', () => !/br\.kolbi/.test(sh('dpm list-owners')));
+    const r = adb('uninstall', PACOTE).trim();
+    conferir(r === 'Success', r);
+  });
+  console.log('TUDO CERTO');
+} finally {
+  site.kill();
+  try { writeFileSync(join(SAIDA, 'registro.txt'), adb('logcat', '-d', '-t', '4000')); } catch { /* emulador já foi */ }
+}
