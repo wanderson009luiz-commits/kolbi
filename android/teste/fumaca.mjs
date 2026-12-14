@@ -33,7 +33,11 @@ const naCasa = () => ate('o Kolbi na frente', () => naFrente() === TELA, 60000);
 const site = spawn(process.execPath, [join(RAIZ, 'node_modules', 'http-server', 'bin', 'http-server'), '-a', '127.0.0.1', '-p', '5190', '-c-1', '-s', RAIZ], { stdio: 'ignore' });
 try {
   await passo('instala', () => adb('install', '-r', '-g', APK).trim().split('\n').at(-1));
-  await passo('vira dono do aparelho', () => { const r = sh(`dpm set-device-owner ${PACOTE}/.Dono`); conferir(/Success/.test(r), r); });
+  await passo('vira dono do aparelho', () => {
+    let r;
+    try { r = sh(`dpm set-device-owner ${PACOTE}/.Dono`); } catch (e) { r = `${e.message}\n${sh('dumpsys account | grep -i "Accounts:\\|Account {"')}`; }
+    conferir(/Success/.test(r), r);
+  });
 
   await passo('sem internet mostra o aviso e volta sozinho', async () => {
     sh('svc wifi disable; svc data disable');
