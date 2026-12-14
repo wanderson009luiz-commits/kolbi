@@ -14,6 +14,19 @@ it('o cache tem todos os arquivos do app, e só arquivos que existem', () => {
   for (const f of ['index.html', 'manifest.webmanifest', ...listar('src'), ...listar('icons')]) expect(sw).toContain(`'./${f}'`);
   for (const [, f] of sw.matchAll(/'\.\/([^']+)'/g)) expect(existsSync(f)).toBe(true);
 });
+it('trocar um arquivo do ouvido do nome obriga a subir o número do cache dele', () => {
+  const tamanhos = Object.fromEntries(listar('src/nome').filter((f) => /sherpa/.test(f)).map((f) => [f, statSync(f).size]));
+  expect({ cache: /CACHE_PESADO = '([^']+)'/.exec(sw)[1], tamanhos }).toEqual({
+    cache: 'kolbi-ouvido-1',
+    tamanhos: {
+      'src/nome/LICENCA-sherpa-onnx.txt': 11358,
+      'src/nome/sherpa-onnx-kws.js': 10175,
+      'src/nome/sherpa-onnx-wasm-kws-main.data': 5449043,
+      'src/nome/sherpa-onnx-wasm-kws-main.js': 79701,
+      'src/nome/sherpa-onnx-wasm-kws-main.wasm': 13176245,
+    },
+  });
+});
 it('ícones com o tamanho certo', () => {
   const tam = (f) => { const b = readFileSync(f); return [b.readUInt32BE(16), b.readUInt32BE(20)]; };
   expect(tam('icons/icon-192.png')).toEqual([192, 192]);

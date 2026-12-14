@@ -3,6 +3,7 @@
 import { NOMES_EXPRESSOES } from '../olhos/expressoes.js';
 
 const INTERVALO_ATUALIZAR_MS = 500;
+const CONFIRMAR_MS = 4000;
 
 /**
  * Detector de 3 toques seguidos no canto superior esquerdo.
@@ -47,9 +48,10 @@ const simNao = (v) => (v ? 'sim' : 'não');
  *   status: () => {telaCheia: boolean, orientacao: boolean, telaLigada: boolean},
  *   fps: () => number, versao: string, escuta?: () => {ouvi: string, motivo: string}, voz?: () => string}} opcoes
  *   `escuta` e `voz` alimentam as linhas Ouvi, Escuta e Voz. `aoVivo` diz como está a conversa ao vivo; `ligarAoVivo` pede a aprovação do aparelho.
+ *   `celular`: o objeto KolbiNativo, só no app; abre os botões do aparelho. `escutaNome`: já reconhece a palavra Kolbi sozinho?
  * @returns {{abrir(): void, fechar(): void, aberto(): boolean, gravando(): boolean}}
  */
-export function criarPainel({ raiz, humor, motor, obterBipes, status, fps, versao, escuta = () => ({ ouvi: '', motivo: '' }), voz = () => 'nenhuma', aoVivo = () => '', ligarAoVivo = () => {} }) {
+export function criarPainel({ raiz, humor, motor, obterBipes, status, fps, versao, escuta = () => ({ ouvi: '', motivo: '' }), voz = () => 'nenhuma', aoVivo = () => '', ligarAoVivo = () => {}, celular = null, escutaNome = () => false }) {
   const doc = raiz.ownerDocument;
   const janela = doc.defaultView;
   const detector = detectorTriploToque();
@@ -68,6 +70,22 @@ export function criarPainel({ raiz, humor, motor, obterBipes, status, fps, versa
     const b = el('button', { type: 'button', textContent: texto });
     if (teste) b.dataset.teste = teste;
     b.addEventListener('click', aoClicar);
+    return b;
+  };
+  /** Para o que tira o Kolbi da tela: só vale com dois toques. */
+  const botaoDuplo = (texto, teste, acao) => {
+    let volta = null;
+    const b = botao(texto, teste, () => {
+      if (volta === null) {
+        b.textContent = `Toque de novo: ${texto.toLowerCase()}`;
+        volta = janela.setTimeout(() => { volta = null; b.textContent = texto; }, CONFIRMAR_MS);
+        return;
+      }
+      janela.clearTimeout(volta);
+      volta = null;
+      b.textContent = texto;
+      acao();
+    });
     return b;
   };
   const linha = (teste) => {
@@ -112,6 +130,17 @@ export function criarPainel({ raiz, humor, motor, obterBipes, status, fps, versa
   const linhaVoz = linha('voz');
   const linhaAoVivo = linha('ao-vivo');
   const botaoAoVivo = botao('Ligar conversa ao vivo', 'ligar-ao-vivo', () => { ligarAoVivo(); atualizar(); });
+  const linhaCelular = linha('celular');
+  const linhaNome = linha('nome');
+  const blocoCelular = celular ? [
+    linhaCelular, linhaNome,
+    el('div', { className: 'grade' },
+      botao('Wi-Fi', 'wifi', () => celular.wifi()),
+      botao('Ajustes do celular', 'ajustes', () => celular.ajustes()),
+      botao('Procurar versão nova do app', 'atualizar-app', () => { fechar(); celular.atualizar(); }),
+      botaoDuplo('Soltar o celular', 'soltar', () => celular.sair()),
+      botaoDuplo('Deixar de ser dono do celular', 'devolver', () => celular.devolver())),
+  ] : [];
   const linhaVersao = linha('versao');
   linhaVersao.textContent = `Versão: ${versao}`;
 
@@ -119,7 +148,7 @@ export function criarPainel({ raiz, humor, motor, obterBipes, status, fps, versa
     el('h1', { textContent: 'Painel de testes' }),
     linhaFps, linhaExpressao, grade, blocoNivel, botaoBipes,
     botao('Modo gravação', 'gravacao', () => entrarGravacao()),
-    linhaCheia, linhaPaisagem, linhaLigada, linhaTamanho, linhaOuvi, linhaEscuta, linhaVoz, linhaAoVivo, botaoAoVivo, linhaVersao,
+    linhaCheia, linhaPaisagem, linhaLigada, linhaTamanho, linhaOuvi, linhaEscuta, linhaVoz, linhaAoVivo, botaoAoVivo, ...blocoCelular, linhaVersao,
     botao('Fechar', 'fechar', () => fechar()),
   );
   raiz.append(painel);
@@ -146,6 +175,11 @@ export function criarPainel({ raiz, humor, motor, obterBipes, status, fps, versa
     texto(linhaVoz, `Voz: ${voz()}`);
     texto(linhaAoVivo, `Ao vivo: ${aoVivo() || 'desligado'}`);
     botaoAoVivo.hidden = aoVivo() !== '';
+    if (celular) {
+      const c = JSON.parse(celular.situacao());
+      texto(linhaCelular, `App do celular: ${c.versao}, ${c.no_comando ? 'dono do aparelho' : 'sem ser dono do aparelho'}, ${c.trancado ? 'trancado' : 'solto'}`);
+      texto(linhaNome, `Reconhece o nome Kolbi: ${simNao(escutaNome())}`);
+    }
     texto(linhaTamanho, `Tela: ${janela.innerWidth} × ${janela.innerHeight} px (DPR ${janela.devicePixelRatio})`);
   }
 

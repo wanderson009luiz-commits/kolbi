@@ -53,3 +53,20 @@ test('a ativação mexe só nos caches do Kolbi: o de outro app sobrevive e o ko
   });
   expect(nomes).toEqual(['outro-app-1', `kolbi-${VERSAO}`].sort());
 });
+
+test('o ouvido do nome é guardado no primeiro uso e atravessa a troca de versão', async ({ page }) => {
+  const arquivo = './src/nome/sherpa-onnx-kws.js';
+  await page.goto('/?parado=1');
+  await page.evaluate(async () => { await navigator.serviceWorker.ready; });
+  await page.reload();
+  expect(await page.evaluate(async (a) => (await fetch(a)).status, arquivo)).toBe(200);
+  expect(await page.evaluate(() => caches.keys())).toContain('kolbi-ouvido-1');
+  await page.evaluate(async () => {
+    await caches.open('kolbi-0.0.1');
+    for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister();
+  });
+  await page.reload();
+  await expect.poll(() => page.evaluate(async () => (await caches.keys()).sort())).toEqual([`kolbi-${VERSAO}`, 'kolbi-ouvido-1'].sort());
+  await page.context().setOffline(true);
+  expect(await page.evaluate(async (a) => (await fetch(a)).status, arquivo)).toBe(200);
+});

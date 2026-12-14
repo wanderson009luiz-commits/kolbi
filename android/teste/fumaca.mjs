@@ -62,7 +62,7 @@ try {
       const r = await naPagina(`navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: ${tirarEco}, noiseSuppression: true, autoGainControl: true } }).then((f) => { window.som = f; return f.getAudioTracks()[0].readyState; }, (e) => e.name)`);
       conferir(r === 'live', r);
       await esperar(1500);
-      const m = /MODE_\w+/.exec(sh('dumpsys audio'))?.[0];
+      const m = /mode = (MODE_\w+)/i.exec(sh('dumpsys audio'))?.[1];
       await naPagina('som.getTracks().forEach((t) => t.stop())');
       return m;
     };

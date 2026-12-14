@@ -1,1 +1,3 @@
 * text=auto eol=lf
+src/nome/sherpa-onnx-* -text
+*.wav binary

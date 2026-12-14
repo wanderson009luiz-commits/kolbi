@@ -2,6 +2,10 @@
 // e fecha a linha quando o assunto acaba. Fora da conversa, o som não sai do aparelho.
 
 export const PRE_ROLO = 47; // quadros de 32 ms: guarda 1,5 s, para não perder o começo da frase
+const FRASE_MAXIMA = 250; // chamado no fim ("quanto leva de óleo, Kolbi?"), ele recebe a frase inteira: até 8 s
+const FRASE_NOVA = 25; // 0,8 s calado separa uma frase da outra
+const ALTO_DB = 6; // acima do fundo: vale a pena procurar o nome
+const SILENCIO_DB = -55;
 const ESPERA_MAXIMA = 900; // quadros guardados enquanto a linha abre
 export const QUIETO_MS = 45000; // depois da última resposta dele
 export const SEM_RESPOSTA_MS = 20000; // abriu e não era com ele
@@ -27,6 +31,7 @@ const RECADOS = {
   chamou: (dito) => `(Seu dono falou com você: "${dito.trim().slice(0, 300)}". Responda agora.)`,
   resultado: '(Diga agora em voz alta, curto, o resultado que a ferramenta devolveu.)',
   toque: '(Seu dono tocou em você para chamar. Cumprimente em até quatro palavras e espere.)',
+  talvez: '(Parece que disseram o seu nome. Se a última frase foi com você, responda agora. Se não foi, silêncio total.)',
   voz: '(Você acabou de trocar de voz a pedido do seu dono. Diga uma frase curta para ele ouvir a voz nova.)',
 };
 
@@ -35,12 +40,16 @@ const RECADOS = {
  *   microfone: {ligar(): Promise<void>, desligar(): void, retomar(): Promise<void>, ligado(): boolean},
  *   altofalante: object, detector: object, abrirSessao: Function, montarSetup: (o: {modelo: string, retomar: string|null}) => object,
  *   executar: (nome: string, args: object) => Promise<object>, vigia: object, humor: object, motor: object, cartao: object, legenda: object,
- *   nome?: {ouvir(som: Int16Array): boolean}|null, aoMudar?: (estado: string) => void, agora?: () => number}} pecas
- *   `nome`: detector local da palavra Kolbi; sem ele, qualquer voz perto abre a linha e a IA decide se era com ele.
+ *   nome?: {ouvir(som: Int16Array, alto: boolean): boolean|null, zerar(): void}|null,
+ *   corpo?: {atualizar(): void, olhar(): {x: number, y: number}|null, deFrente(): boolean, acompanhado(): boolean, noEscuro(): boolean}|null,
+ *   aoMudar?: (estado: string) => void, agora?: () => number}} pecas
+ *   `corpo`: os sentidos do celular; só existe no app.
+ *   `nome`: reconhece a palavra Kolbi no aparelho. Com os dois, a linha abre pelo nome ou por quem fala olhando para ele;
+ *   sem o nome, qualquer voz perto abre a linha e a IA decide se era com ele.
  */
 export function criarVivo({
   servidor, microfone, altofalante, detector, abrirSessao, montarSetup, executar, vigia, humor, motor, cartao, legenda,
-  nome = null, aoMudar = () => {}, agora = () => performance.now(),
+  nome = null, corpo = null, aoMudar = () => {}, agora = () => performance.now(),
 }) {
   let estado = 'desligado';
   let sessao = null;
@@ -73,6 +82,10 @@ export function criarVivo({
   let ultimaFalta = '';
   let cobrarEm = Infinity; // hora de cutucar a IA que ficou muda
   let cobranca = '';
+  let n = 0; // quadros ouvidos
+  let comecoDaFrase = 0;
+  let ultimaVoz = -Infinity;
+  let peloNome = false; // a linha abriu porque disseram Kolbi, e ele ainda não respondeu
 
   const cobrar = (texto) => { cobranca = texto; cobrarEm = agora() + CALADO_MS; };
   const naoCobrar = () => { cobrarEm = Infinity; };
@@ -89,7 +102,9 @@ export function criarVivo({
     anel = [];
     mudo = false; descartarSom = false; vezDele = false; fecharAoCalar = false; trocarDeLinha = false;
     pensandoAte = 0;
+    peloNome = false;
     textoDono = ''; textoDele = ''; novaFrase = true;
+    nome?.zerar();
     mudarEstado(novo);
   }
 
@@ -142,6 +157,7 @@ export function criarVivo({
         altofalante.tocar(som, taxa);
         naoCobrar();
         vezDele = true;
+        peloNome = false;
         respondeu = true;
         respondeuEm = agora();
         pensandoAte = 0;
@@ -150,7 +166,10 @@ export function criarVivo({
         if (novaFrase) { textoDono = ''; novaFrase = false; }
         textoDono += t;
         vigia.permitir(textoDono);
-        if (NOME.test(textoDono) && !altofalante.falando()) cobrar(RECADOS.chamou(textoDono));
+        if (!altofalante.falando()) {
+          if (NOME.test(textoDono)) cobrar(RECADOS.chamou(textoDono));
+          else if (peloNome) cobrar(RECADOS.talvez);
+        }
         if (!altofalante.falando()) legenda.mostrar(textoDono, { ms: 5000 });
       }),
       ele: se((t) => {
@@ -209,15 +228,24 @@ export function criarVivo({
   function quadro(som) {
     if (estado === 'desligado') return;
     const t = agora();
-    const { fala } = detector.ouvir(som);
-    const chamou = nome ? nome.ouvir(som) : fala;
-    if (fala) vozEm = t;
+    const { fala, db, piso } = detector.ouvir(som);
+    n++;
+    if (fala) {
+      vozEm = t;
+      if (n - ultimaVoz > FRASE_NOVA) comecoDaFrase = n;
+      ultimaVoz = n;
+    }
     if (falaAgora && !fala && estado === 'conversa' && !comEco()) pensandoAte = t + PENSAR_MS;
     falaAgora = fala;
     if (estado === 'atento') {
       anel.push(som);
-      if (anel.length > PRE_ROLO) anel.shift();
-      if (chamou && t >= naoAbrirAntes) abrir('voz', anel);
+      if (anel.length > FRASE_MAXIMA) anel.shift();
+      const peloNomeAgora = nome?.ouvir(som, db > Math.max(SILENCIO_DB, piso + ALTO_DB)) ?? null; // null: este aparelho não sabe
+      const comEle = fala && (peloNomeAgora === null || corpo?.deFrente());
+      if (!(peloNomeAgora || comEle) || t < naoAbrirAntes) return;
+      const frase = peloNomeAgora ? Math.max(PRE_ROLO, n - comecoDaFrase + 10) : PRE_ROLO;
+      abrir('voz', anel.slice(-frase));
+      peloNome = peloNomeAgora === true;
       return;
     }
     if (estado === 'abrindo') {
@@ -236,7 +264,9 @@ export function criarVivo({
     const falando = altofalante.falando();
     if (falando) { falouEm = t; bocaMexendo = true; motor.definirNivel(altofalante.nivel()); }
     else if (bocaMexendo) { bocaMexendo = false; motor.definirNivel(0); }
-    if (cartao.visivel()) motor.definirOlhar(OLHAR_CARTAO, 0); else motor.definirOlhar(0, 0);
+    corpo?.atualizar();
+    const rosto = corpo?.olhar() ?? null;
+    if (cartao.visivel()) motor.definirOlhar(OLHAR_CARTAO, 0); else motor.definirOlhar(rosto?.x ?? 0, rosto?.y ?? 0);
     if (estado === 'desligado') return;
 
     if (t >= cobrarEm && estado === 'conversa') {
@@ -261,7 +291,7 @@ export function criarVivo({
     if (falando) cara = 'falando';
     else if (estado === 'abrindo') cara = 'ouvindo';
     else if (estado === 'conversa') cara = t < pensandoAte ? 'pensando' : 'ouvindo';
-    else if (t - Math.max(abriuEm, respondeuEm, falouEm) > SONO_MS) cara = 'sono';
+    else if (corpo?.noEscuro() || (t - Math.max(abriuEm, respondeuEm, falouEm) > SONO_MS && !corpo?.acompanhado())) cara = 'sono';
     if (humor.atual() !== cara) humor.mostrar(cara, Infinity);
   }
 

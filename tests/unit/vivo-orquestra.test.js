@@ -288,3 +288,77 @@ it('com detector de nome, só "Kolbi" abre a linha', async () => {
   ouvir(1, true);
   expect(vivo.estado()).toBe('abrindo');
 });
+
+const comNome = () => {
+  p.nome = { resposta: false, ouvir: vi.fn(() => p.nome.resposta), zerar: vi.fn() };
+  vivo = criarVivo(p);
+};
+it('com o ouvido do nome, papo dos outros não abre a linha; "Kolbi" abre', async () => {
+  comNome();
+  await vivo.ligar();
+  ouvir(200, true);
+  expect(vivo.estado()).toBe('atento');
+  p.nome.resposta = true; ouvir(1, true);
+  expect(vivo.estado()).toBe('abrindo');
+});
+it('chamado no fim da frase, ele recebe a frase inteira', async () => {
+  comNome();
+  await vivo.ligar();
+  ouvir(100); ouvir(120, true);
+  p.nome.resposta = true; ouvir(1, true);
+  await respirar();
+  linha().ao.pronto();
+  expect(linha().som).toHaveBeenCalledTimes(120 + 10); // os 121 quadros da frase (o último abre a linha) e um pouco antes
+});
+it('abriu pelo nome e a IA ficou muda: pergunta se era com ela, uma vez', async () => {
+  comNome();
+  await vivo.ligar();
+  p.nome.resposta = true; ouvir(1, true); p.nome.resposta = false;
+  await respirar();
+  linha().ao.pronto();
+  linha().ao.voce('Cobe, vem cá.'); // NOME já conhece Cobe
+  passar(3500);
+  expect(linha().texto).toHaveBeenCalledTimes(1);
+  linha().ao.som(new Int16Array(2400), 24000); linha().ao.fimDaVez();
+  passar(2000);
+  linha().ao.voce('E o almoço?');
+  passar(4000);
+  expect(linha().texto).toHaveBeenCalledTimes(1);
+});
+it('aparelho sem o ouvido do nome continua abrindo pela voz', async () => {
+  comNome();
+  p.nome.resposta = null;
+  await vivo.ligar();
+  ouvir(1, true);
+  expect(vivo.estado()).toBe('abrindo');
+});
+const comCorpo = () => {
+  p.corpo = {
+    rosto: { x: 0.5, y: 0.1 }, junto: true, escuro: false, atualizar: vi.fn(),
+    olhar: () => p.corpo.rosto, deFrente: () => p.corpo.rosto !== null, acompanhado: () => p.corpo.junto, noEscuro: () => p.corpo.escuro,
+  };
+  vivo = criarVivo(p);
+};
+it('quem fala olhando para ele não precisa chamar pelo nome', async () => {
+  comNome(); comCorpo();
+  p.corpo.rosto = null;
+  await vivo.ligar();
+  ouvir(100, true);
+  expect(vivo.estado()).toBe('atento');
+  p.corpo.rosto = { x: 0, y: 0 };
+  ouvir(1, true);
+  expect(vivo.estado()).toBe('abrindo');
+});
+it('segue o rosto com os olhos e só dorme quando está sozinho', async () => {
+  comCorpo();
+  await vivo.ligar();
+  passar(100);
+  expect(p.motor.definirOlhar).toHaveBeenLastCalledWith(0.5, 0.1);
+  passar(6 * 60 * 1000);
+  expect(p.humor.atual()).toBe('neutro');
+  p.corpo.junto = false; p.corpo.rosto = null; passar(100);
+  expect(p.humor.atual()).toBe('sono');
+  expect(p.motor.definirOlhar).toHaveBeenLastCalledWith(0, 0);
+  p.corpo.junto = true; p.corpo.escuro = true; passar(100);
+  expect(p.humor.atual()).toBe('sono');
+});
