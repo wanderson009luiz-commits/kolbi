@@ -98,7 +98,7 @@ try {
     sh('input keyevent KEYCODE_BACK');
     await naCasa();
   });
-  await passo('instalar por cima traz ele de volta', async () => { adb('install', '-r', APK); await naCasa(); });
+  await passo('instalar por cima traz ele de volta, três vezes', async () => { for (let i = 0; i < 3; i++) { adb('install', '-r', APK); await esperar(3000); await naCasa(); } });
 
   await passo('liga o celular e ele abre sozinho', async () => {
     adb('reboot');
