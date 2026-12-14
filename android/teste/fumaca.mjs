@@ -57,9 +57,16 @@ try {
   await passo('está no comando e trancado', async () => { const s = await ate('trancar', async () => { const x = await situacao(); return x.trancado && x; }); conferir(s.no_comando, JSON.stringify(s)); return JSON.stringify(s); });
   await passo('som sai sem toque', async () => { const e = await naPagina('(async () => { const c = new AudioContext(); await new Promise((ok) => setTimeout(ok, 500)); const e = c.state; c.close(); return e; })()'); conferir(e === 'running', e); });
   await passo('microfone abre sem pergunta', async () => {
-    const r = await naPagina(`navigator.mediaDevices.getUserMedia({ audio: true }).then((f) => { const t = f.getAudioTracks()[0]; const r = t.readyState; t.stop(); return r; }, (e) => e.name)`);
-    conferir(r === 'live', r);
-    return sh('dumpsys audio | grep -m1 -i "mode owner\\|mMode\\|- Requested mode"');
+    // com o "tirar eco" do navegador o Android entra em modo de ligação, e a voz sai baixa e abafada
+    const modo = async (tirarEco) => {
+      const r = await naPagina(`navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: ${tirarEco}, noiseSuppression: true, autoGainControl: true } }).then((f) => { window.som = f; return f.getAudioTracks()[0].readyState; }, (e) => e.name)`);
+      conferir(r === 'live', r);
+      await esperar(1500);
+      const m = /MODE_\w+/.exec(sh('dumpsys audio'))?.[0];
+      await naPagina('som.getTracks().forEach((t) => t.stop())');
+      return m;
+    };
+    return `sem tirar eco: ${await modo(false)}; tirando eco: ${await modo(true)}`;
   });
   await passo('câmera abre sem pergunta e tira foto', async () => {
     const r = await naPagina(`import('${LOCAL}src/vivo/camera.js').then((m) => m.tirarFoto({})).then((f) => f.length, (e) => e.name)`);
