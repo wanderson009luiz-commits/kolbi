@@ -6,6 +6,7 @@ import { criarMostrador } from '../tela/mostrador.js';
 import { criarAltoFalante } from './altofalante.js';
 import { criarAparelho } from './aparelho.js';
 import { criarAprendiz } from './aprendiz.js';
+import { criarCabeca } from './cabeca.js';
 import { tirarFoto } from './camera.js';
 import { criarCorpo } from './corpo.js';
 import { criarCronometro, porExtenso, somDeAlarme } from './cronometro.js';
@@ -13,10 +14,14 @@ import { criarDetector } from './detector.js';
 import { criarDiario } from './diario.js';
 import { criarFerramentas, declaracoes, VOZES } from './ferramentas.js';
 import { criarEvolucao } from './evolucao.js';
-import { montarInstrucao, montarSetup, QUEM } from './instrucao.js';
+import { instrucaoSemInternet, montarInstrucao, montarSetup, QUEM } from './instrucao.js';
+import { abrirLocal } from './local.js';
 import { criarMemoria, diaDe } from './memoria.js';
 import { criarMicrofone } from './microfone.js';
 import { criarNome } from './nome.js';
+import { acharCarro } from './nomes.js';
+import { criarReflexo } from './reflexo.js';
+import { criarReserva } from './reserva.js';
 import { abrirSessao } from './sessao.js';
 import { criarVigia } from './vigia.js';
 import { criarVivo } from './vivo.js';
@@ -35,6 +40,7 @@ const TAXA_ALARME = 16000;
 export function montarVivo({ servidor, humor, motor, cartao, legenda, aoMudar }) {
   const memoria = criarMemoria({ servidor });
   const fichas = criarFichas();
+  const consulta = criarConsulta();
   const protocolo = criarProtocolo();
   const vigia = criarVigia();
   const aparelho = criarAparelho();
@@ -55,6 +61,36 @@ export function montarVivo({ servidor, humor, motor, cartao, legenda, aoMudar })
       ...fichas.comuns().map(({ modelo, motor }) => ({ tema: `Defeitos comuns ${modelo} ${motor}`, emIngles: `Mercedes ${modelo} ${motor} engine common problems` })),
     ];
   }
+  /** Sem internet, quem ouve, pensa e fala é o próprio celular. Fora do app, não tem. */
+  const cabeca = criarCabeca();
+  const modelos = () => [...new Set([...fichas.nomes(), ...consulta.modelos()])];
+  const reflexo = criarReflexo({ modelos, agenda: memoria.agenda, estudar: (tema) => aprendiz.querEstudar(tema) });
+  let linhaLocal = null;
+  const reserva = criarReserva({
+    servidor, cabeca,
+    aoCair() {
+      if (!cabeca?.tem()) return;
+      legenda.mostrar('Sem internet. Respondo com o que eu sei.', { ms: 5000 });
+      vivo.trocarDeCabeca();
+    },
+    aoVoltar() { linhaLocal?.voltou(); sincronizar(); },
+  });
+  function conversarSemInternet({ ao }) {
+    let contou = false;
+    reflexo.esquecer();
+    linhaLocal = abrirLocal({
+      cabeca, reflexo, vigia, ao, deFrente: () => corpo?.deFrente() ?? false, aoNaoSaber: (dito) => aprendiz.querEstudar(dito),
+      /** O que o dono ensinou sobre isto e, na primeira pergunta, a conversa que vinha vindo. */
+      contexto(dito) {
+        const notas = memoria.buscar({ texto: dito, carro: acharCarro(dito, modelos())?.modelo ?? '', maximo: 3 }).map((m) => [m.carro, m.texto].filter(Boolean).join(': ').slice(0, 240));
+        vigia.permitir(notas.join('. '));
+        const antes = contou ? '' : diario.recente(600);
+        contou = true;
+        return { sistema: instrucaoSemInternet({ jeito: memoria.jeito(), mudancas: evolucao.mudancas() }), sabe: [...notas, antes && `Vocês conversavam:\n${antes}`].filter(Boolean).join('\n') };
+      },
+    });
+    return linhaLocal;
+  }
   let vivo = null;
   let sossegadoDesde = Date.now();
 
@@ -64,7 +100,7 @@ export function montarVivo({ servidor, humor, motor, cartao, legenda, aoMudar })
     tocar() { altofalante.tocar(alarme, TAXA_ALARME); altofalante.fimDaFrase(); },
     aoAcabar({ nome, segundos, atraso }) {
       vivo.reagir('susto', 1500);
-      vivo.dizer(`(Acabou o tempo de "${nome}": ${porExtenso(segundos)}${atraso > 60000 ? `, há ${porExtenso(Math.round(atraso / 60000) * 60)}` : ''}. Avise seu dono agora, em voz alta, em uma frase curta, dizendo de que é.)`);
+      vivo.dizer(`(Acabou o tempo de "${nome}": ${porExtenso(segundos)}${atraso > 60000 ? `, há ${porExtenso(Math.round(atraso / 60000) * 60)}` : ''}. Avise seu dono agora, em voz alta, em uma frase curta, dizendo de que é.)`, `Acabou o tempo: ${nome}.`);
     },
   });
 
@@ -74,7 +110,11 @@ export function montarVivo({ servidor, humor, motor, cartao, legenda, aoMudar })
     if (Date.now() - ultima < SUMIU_MS) return;
     localStorage.setItem(SAUDACAO, String(Date.now()));
     const primeira = diaDe(ultima) !== diaDe(Date.now());
-    vivo.dizer(`(Alguém chegou na sua frente, deve ser seu dono. ${primeira ? 'É a primeira vez hoje. ' : ''}Cumprimente do jeito dele em uma frase. ${primeira ? 'Se tem agenda hoje, diga quantos carros faltam; se estudou algo sobre um deles, conte o principal. ' : ''}Depois espere: se ele não responder, silêncio.)`);
+    const faltam = memoria.agenda(diaDe(Date.now())).filter((m) => !m.feito).length;
+    const hora = new Date().getHours();
+    const oi = hora < 12 ? 'Bom dia!' : hora < 18 ? 'Boa tarde!' : 'Boa noite!';
+    vivo.dizer(`(Alguém chegou na sua frente, deve ser seu dono. ${primeira ? 'É a primeira vez hoje. ' : ''}Cumprimente do jeito dele em uma frase. ${primeira ? 'Se tem agenda hoje, diga quantos carros faltam; se estudou algo sobre um deles, conte o principal. ' : ''}Depois espere: se ele não responder, silêncio.)`,
+    `${oi} ${primeira && faltam ? `Hoje tem ${faltam === 1 ? 'um carro' : `${faltam} carros`} na agenda.` : 'Tô por aqui.'}`);
   }
 
   const corpo = globalThis.KolbiNativo ? criarCorpo({
@@ -84,7 +124,15 @@ export function montarVivo({ servidor, humor, motor, cartao, legenda, aoMudar })
     ocupado: () => ['abrindo', 'conversa'].includes(vivo.estado()),
     aoChegar: chegou,
   }) : null;
-  if (corpo) globalThis.kolbiAparelho = corpo.receber; // o app chama esta função a cada fato
+  /** O app chama esta função a cada fato. */
+  if (corpo) globalThis.kolbiAparelho = (fato) => {
+    if (fato?.tipo === 'rede') reserva.rede(fato.tem === true);
+    else if (fato?.tipo === 'cabeca') {
+      const tinha = cabeca?.tem();
+      cabeca?.receber(fato);
+      if (!tinha && cabeca?.tem()) reserva.chegou();
+    } else corpo.receber(fato);
+  };
   const nome = corpo && criarNome();
 
   const microfone = criarMicrofone({ aoQuadro: (som) => vivo.quadro(som), aoCair: religar, cancelarEco: !corpo });
@@ -94,7 +142,7 @@ export function montarVivo({ servidor, humor, motor, cartao, legenda, aoMudar })
 
   const voz = () => (VOZES[localStorage.getItem(VOZ)] ? localStorage.getItem(VOZ) : VOZ_PADRAO);
   const executar = criarFerramentas({
-    consulta: criarConsulta(), fichas, memoria, protocolo, cartao, vigia, aparelho, cronometro, evolucao, pesquisar: servidor.pesquisar, abrir: servidor.abrir, tirarFoto: corpo ? corpo.comCameraLivre(tirarFoto) : tirarFoto,
+    consulta, fichas, memoria, protocolo, cartao, vigia, aparelho, cronometro, evolucao, pesquisar: servidor.pesquisar, abrir: servidor.abrir, tirarFoto: corpo ? corpo.comCameraLivre(tirarFoto) : tirarFoto,
     humor: { mostrar: (nome, ms) => vivo.reagir(nome, ms) },
     ouvido: () => vivo.ouvido(),
     acoes: {
@@ -105,7 +153,9 @@ export function montarVivo({ servidor, humor, motor, cartao, legenda, aoMudar })
   });
 
   vivo = criarVivo({
-    servidor, microfone, altofalante, detector: criarDetector(), abrirSessao, executar, vigia, humor, motor, cartao, legenda,
+    servidor: reserva, microfone, altofalante, detector: criarDetector(), executar,
+    abrirSessao: (o) => (o.setup.local ? conversarSemInternet(o) : abrirSessao(o)),
+    vigia, humor, motor, cartao, legenda,
     nome, corpo,
     aoMudar(estado) { sossegadoDesde = Date.now(); aoMudar?.(estado); },
     aoConversar(dono, kolbi) {
@@ -117,6 +167,7 @@ export function montarVivo({ servidor, humor, motor, cartao, legenda, aoMudar })
       localStorage.setItem(SAUDACAO, String(Date.now())); // já conversaram: não precisa cumprimentar
     },
     montarSetup({ modelo, retomar }) {
+      if (modelo === 'local') return { local: true };
       const memorias = memoria.todos();
       vigia.permitir(memorias.map((m) => m.texto).join('. ')); // o que o dono ensinou ele pode dizer
       return montarSetup({
@@ -139,7 +190,9 @@ export function montarVivo({ servidor, humor, motor, cartao, legenda, aoMudar })
       else if (r.mande) await servidor.fichas({ enviar: fichas.bruto() });
     } catch { /* sem internet: fica com as que tem */ }
   }
-  const sincronizar = () => { memoria.sincronizar(); sincronizarFichas(); };
+  function sincronizar() { memoria.sincronizar(); sincronizarFichas(); }
+  const { rede } = corpo ? JSON.parse(globalThis.KolbiNativo.situacao()) : {};
+  if (typeof rede === 'boolean') reserva.rede(rede);
   sincronizar();
   setInterval(sincronizar, SINCRONIZAR_MS);
   window.addEventListener('online', sincronizar);
@@ -159,7 +212,7 @@ export function montarVivo({ servidor, humor, motor, cartao, legenda, aoMudar })
       const humorDele = todos.filter((m) => m.tipo === 'humor').at(-1)?.texto;
       return [
         `Você me ensinou: ${conta('dado', 'caso', 'licao', 'pessoa')}`, fichas.tem() ? `Fichas de fábrica: ${fichas.resumo().modelos} modelos, lidas de ${fichas.resumo().carros} carros` : '', `Estudei na internet: ${conta('pesquisa')}`, `Mudei em mim: ${evolucao.mudancas().length}${evolucao.mudancas().map((m) => `\n- ${m.texto}`).join('')}`, `Agenda de hoje: ${memoria.agenda(diaDe(Date.now())).length}`,
-        humorDele ? `Seu humor: ${humorDele}` : '', memoria.jeito() ? `Seu jeito:\n${memoria.jeito()}` : '',
+        cabeca ? `Sem internet: ${cabeca.situacao().pensa ? 'respondo pelo celular' : cabeca.tem() ? 'só os pedidos de sempre' : 'ainda não respondo'}${cabeca.situacao().baixando === undefined ? '' : `, guardando ${cabeca.situacao().baixando}%`}` : '', humorDele ? `Seu humor: ${humorDele}` : '', memoria.jeito() ? `Seu jeito:\n${memoria.jeito()}` : '',
       ].filter(Boolean);
     },
     escutaNome: () => !!nome?.pronto(),

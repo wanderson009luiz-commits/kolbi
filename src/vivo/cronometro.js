@@ -27,6 +27,13 @@ export function porExtenso(segundos) {
   return partes.length === 1 ? partes[0] : `${partes.slice(0, -1).join(', ')} e ${partes.at(-1)}`;
 }
 
+/** A hora como se fala: "São 14 e 30", "É 1 hora". */
+export function relogioFalado(d) {
+  const [h, m] = [d.getHours(), d.getMinutes()];
+  const hora = h === 0 ? 'meia-noite' : h === 12 ? 'meio-dia' : `${h} ${h === 1 ? 'hora' : 'horas'}`;
+  return `${h === 1 || h === 0 || h === 12 ? 'É' : 'São'} ${hora}${m ? ` e ${m}` : ''}.`;
+}
+
 /** Três "bi-bip" altos, em 16 bits. Sai pelo mesmo alto-falante da voz: assim o Kolbi não escuta o próprio alarme. */
 export function somDeAlarme(taxa = 16000) {
   const som = new Int16Array(Math.round(taxa * 1.5));

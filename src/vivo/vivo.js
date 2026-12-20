@@ -54,6 +54,7 @@ const soLetras = (t) => t.normalize('NFD').replace(/[^a-z0-9]/gi, '').toLowerCas
  *   nome?: {ouvir(som: Int16Array, alto: boolean): boolean|null, zerar(): void}|null,
  *   corpo?: {atualizar(): void, olhar(): {x: number, y: number}|null, deFrente(): boolean, acompanhado(): boolean, noEscuro(): boolean}|null,
  *   aoMudar?: (estado: string) => void, aoConversar?: (dono: string, kolbi: string) => void, agora?: () => number}} pecas
+ *   `servidor.passe` pode devolver `{local: true}`: quem responde é a cabeça do celular. `servidor.caiu`: a linha não abriu; dá para abrir de outro jeito?
  *   `aoConversar`: cada vez da conversa, para o diário. O que o dono disse vem uma vez só.
  *   `corpo`: os sentidos do celular; só existe no app.
  *   `nome`: reconhece a palavra Kolbi no aparelho. Com os dois, a linha abre pelo nome ou por quem fala olhando para ele;
@@ -67,7 +68,8 @@ export function criarVivo({
   let sessao = null;
   let ciclo = 0; // acontecimento de linha velha é ignorado
   let anel = [];
-  let espera = [];
+  let espera = []; // pares [quadro, tem voz?]
+  let abertura = {}; // por que esta linha abriu e o que ele deve dizer
   let retomada = null; // { valor, quando }
   let abriuEm = 0;
   let respondeuEm = 0;
@@ -161,8 +163,9 @@ export function criarVivo({
   }
 
   /** `guardados`: o que o microfone já pegou e ainda não foi para a IA. `recado`: o que ele deve dizer assim que abrir. */
-  async function abrir(motivo, { guardados = [], recado = '' } = {}) {
+  async function abrir(motivo, { guardados = [], recado = '', dizer = '' } = {}) {
     const meu = ++ciclo;
+    abertura = { motivo, recado, dizer };
     naoCobrar();
     sessao?.fechar();
     sessao = null;
@@ -176,24 +179,25 @@ export function criarVivo({
     let bilhete;
     try { bilhete = await servidor.passe(); } catch (e) { if (meu === ciclo) falhou(e?.message ?? ''); return; }
     if (meu !== ciclo) return;
+    if (bilhete.local) retomada = null; // o que for dito agora a linha velha não viu: depois começa outra, com o diário
     if (retomada && agora() - retomada.quando > RETOMAR_MS) retomada = null;
     const retomar = retomada?.valor ?? null;
     try {
-      sessao = abrirSessao({ passe: bilhete.passe, setup: montarSetup({ modelo: bilhete.modelo, retomar }), ao: ouvintes(meu, { motivo, recado, usouRetomada: retomar !== null }) });
+      sessao = abrirSessao({ passe: bilhete.passe, setup: montarSetup({ modelo: bilhete.modelo, retomar }), ao: ouvintes(meu, { motivo, recado, dizer, usouRetomada: retomar !== null }) });
     } catch { falhou('sessao'); }
   }
 
-  function ouvintes(meu, { motivo, recado, usouRetomada }) {
+  function ouvintes(meu, { motivo, recado, dizer, usouRetomada }) {
     const se = (f) => (...a) => (meu === ciclo ? f(...a) : undefined);
     return {
       pronto: se(() => {
         falhas = 0;
         ultimaFalta = '';
         mudarEstado('conversa');
-        for (const q of espera) sessao.som(q);
+        for (const [q, temVoz] of espera) sessao.som(q, temVoz);
         espera = [];
-        if (recado) sessao.texto(recado);
-        else if (motivo === 'toque' && vozEm < abriuEm) sessao.texto(RECADOS.toque);
+        if (recado) sessao.texto(recado, dizer);
+        else if (motivo === 'toque' && vozEm < abriuEm) sessao.texto(RECADOS.toque, 'Opa! Fala aí.');
         else if (motivo === 'voz-nova') sessao.texto(RECADOS.voz);
         servidor.encherBolso().catch(() => {});
       }),
@@ -259,7 +263,7 @@ export function criarVivo({
       vaiFechar: se(() => { trocarDeLinha = true; }),
       fechou: se((porque) => {
         sessao = null;
-        if (estado === 'abrindo' && usouRetomada) { retomada = null; abrir(motivo, { guardados: espera, recado }); return; } // a linha velha não volta: começa outra
+        if (estado === 'abrindo' && (usouRetomada || servidor.caiu?.())) { retomada = null; abrir(motivo, { guardados: espera, recado, dizer }); return; } // a linha velha não volta: começa outra
         quedas = [...quedas.filter((q) => agora() - q < 60000), agora()];
         if (estado === 'conversa' && quedas.length > 3) { falhou(porque); return; } // cada volta gasta um passe
         if (estado === 'conversa' && respondeu && retomada) { abrir('retomar'); return; }
@@ -307,16 +311,16 @@ export function criarVivo({
       const comEle = fala && t >= soPeloNomeAte && (peloNomeAgora === null || corpo?.deFrente());
       if (!(peloNomeAgora || comEle) || t < naoAbrirAntes) return;
       const frase = peloNomeAgora ? Math.max(PRE_ROLO, n - comecoDaFrase + 10) : PRE_ROLO;
-      abrir('voz', { guardados: anel.slice(-frase) });
+      abrir('voz', { guardados: anel.slice(-frase).map((q) => [q, true]) });
       peloNome = peloNomeAgora === true;
       return;
     }
     if (estado === 'abrindo') {
-      espera.push(som);
+      espera.push([som, fala]);
       if (espera.length > ESPERA_MAXIMA) espera.shift();
       return;
     }
-    sessao.som(som);
+    sessao.som(som, fala);
   }
 
   function atualizar() {
@@ -334,9 +338,10 @@ export function criarVivo({
       else { naoCobrar(); sessao?.texto(cobranca); pensandoAte = t + PENSAR_MS; }
     }
     if (aDizer.length && !falando) {
-      const recado = aDizer.join(' ');
-      if (estado === 'atento' && t >= naoAbrirAntes) { aDizer = []; abrir('aviso', { recado }); }
-      else if (estado === 'conversa' && !vezDele && t - falouEm > RESPIRO_MS && (!falaAgora || t - aDizerDesde > VEZ_MS)) { aDizer = []; sessao.texto(recado); pensandoAte = t + PENSAR_MS; }
+      const recado = aDizer.map((a) => a.recado).join(' ');
+      const dizer = aDizer.map((a) => a.fala).filter(Boolean).join(' ');
+      if (estado === 'atento' && t >= naoAbrirAntes) { aDizer = []; abrir('aviso', { recado, dizer }); }
+      else if (estado === 'conversa' && !vezDele && t - falouEm > RESPIRO_MS && (!falaAgora || t - aDizerDesde > VEZ_MS)) { aDizer = []; sessao.texto(recado, dizer); pensandoAte = t + PENSAR_MS; }
     }
     const ultimo = Math.max(abriuEm, respondeuEm, falouEm);
     if (estado === 'conversa' && !falando) {
@@ -384,15 +389,21 @@ export function criarVivo({
       if (estado === 'atento') { naoAbrirAntes = 0; abrir('toque'); return; }
       if (estado === 'conversa' || estado === 'abrindo') encerrar();
     },
-    /** Assunto que parte dele: um cronômetro que acabou, alguém que chegou. Abre a conversa se for preciso. */
-    dizer(recado) {
+    /** Assunto que parte dele: um cronômetro que acabou, alguém que chegou. Abre a conversa se for preciso.
+     * `recado`: o que pedir para a IA. `fala`: o mesmo aviso pronto, para quando ele está sem internet. */
+    dizer(recado, fala = '') {
       if (estado === 'desligado') return;
       if (aDizer.length === 0) aDizerDesde = agora();
-      aDizer.push(recado);
+      aDizer.push({ recado, fala });
     },
     /** Expressão passageira, pedida pela IA ou por um acontecimento. */
     reagir(expressao, ms = CARA_MS) { caraAte = agora() + ms; humor.mostrar(expressao, ms); },
     dormir() { fecharAoCalar = true; },
+    /** A internet caiu no meio da conversa: continua pelo celular, sem perder o que já foi dito. */
+    trocarDeCabeca() {
+      if (estado === 'conversa') abrir('retomar');
+      else if (estado === 'abrindo') abrir(abertura.motivo, { ...abertura, guardados: espera });
+    },
     /** O que o dono disse por último, como foi entendido. */
     ouvido: () => textoDono,
     trocarVoz() { vozNova = true; },

@@ -148,6 +148,12 @@ export function criarFichas({ guarda = localStorage } = {}) {
   }
 
   return {
+    /** Todos os modelos, do que mais passa na oficina para o que menos passa: "GLA 200", "E 63". */
+    nomes() {
+      const quantos = new Map();
+      for (const f of pacote?.fichas ?? []) for (const nome of f.lido.nomes) quantos.set(nome, (quantos.get(nome) ?? 0) + f.total);
+      return [...quantos].sort((a, b) => b[1] - a[1]).map(([nome]) => nome);
+    },
     tem: () => pacote !== null,
     versao: () => pacote?.versao ?? '',
     resumo: () => (pacote ? { modelos: new Set(pacote.fichas.map((f) => f.modelo)).size, carros: pacote.fichas.reduce((s, f) => s + f.total, 0), lido: pacote.lido } : null),

@@ -451,7 +451,7 @@ it('assunto que parte dele: parado, abre a linha e fala; conversando, espera a v
   expect(vivo.estado()).toBe('abrindo');
   await respirar();
   linha().ao.pronto();
-  expect(linha().texto).toHaveBeenCalledExactlyOnceWith('(acabou o óleo)');
+  expect(linha().texto).toHaveBeenCalledExactlyOnceWith('(acabou o óleo)', '');
   linha().ao.som(Q, 24000);
   vivo.dizer('(acabou a cura)');
   vivo.dizer('(acabou o spray)');
@@ -461,7 +461,7 @@ it('assunto que parte dele: parado, abre a linha e fala; conversando, espera a v
   ouvir(40, true); // o dono está falando
   expect(linha().texto).toHaveBeenCalledTimes(1);
   passar(600);
-  expect(linha().texto).toHaveBeenLastCalledWith('(acabou a cura) (acabou o spray)');
+  expect(linha().texto).toHaveBeenLastCalledWith('(acabou a cura) (acabou o spray)', '');
   passar(3000);
   expect(linha().texto).toHaveBeenCalledTimes(2);
 });
@@ -473,7 +473,7 @@ it('rádio ligado ou gente falando sem parar: o aviso espera só seis segundos',
   ouvir(Math.floor((VEZ_MS - 500) / 32), true);
   expect(linha().texto).not.toHaveBeenCalled();
   ouvir(Math.ceil(1000 / 32), true);
-  expect(linha().texto).toHaveBeenCalledExactlyOnceWith('(acabou o óleo)');
+  expect(linha().texto).toHaveBeenCalledExactlyOnceWith('(acabou o óleo)', '');
 });
 
 it('a linha guardada não voltou: o recado não se perde', async () => {
@@ -489,7 +489,7 @@ it('a linha guardada não voltou: o recado não se perde', async () => {
   await respirar();
   expect(linha().setup.retomar).toBeNull();
   linha().ao.pronto();
-  expect(linha().texto).toHaveBeenCalledExactlyOnceWith('(acabou o óleo)');
+  expect(linha().texto).toHaveBeenCalledExactlyOnceWith('(acabou o óleo)', '');
 });
 
 it('desligado, ninguém fala sozinho', async () => {
@@ -522,4 +522,64 @@ it('diário: cortado no meio, guarda o que ele chegou a dizer', async () => {
   linha().ao.ele('O M 254 nasceu');
   linha().ao.cortado();
   expect(p.aoConversar).toHaveBeenCalledExactlyOnceWith('Kolbi, conta a história do M 254', 'O M 254 nasceu');
+});
+
+const LOCAL = { local: true, modelo: 'local' };
+it('sem internet: abre a linha do celular, com a saudação pronta, e diz em que quadro há voz', async () => {
+  p.servidor.passe.mockResolvedValue(LOCAL);
+  await vivo.ligar();
+  ouvir(40);
+  vivo.tocar();
+  await respirar();
+  expect(linha().setup).toMatchObject({ modelo: 'local', retomar: null });
+  linha().ao.pronto();
+  expect(linha().texto).toHaveBeenCalledWith(expect.any(String), 'Opa! Fala aí.');
+  ouvir(2, true); ouvir(1);
+  expect(linha().som.mock.calls.slice(-3).map(([, fala]) => fala)).toEqual([true, true, false]);
+});
+
+it('a linha da internet não abre: a do celular assume sem perder a frase nem o aviso', async () => {
+  p.servidor.caiu = vi.fn(() => true);
+  await vivo.ligar();
+  ouvir(60);
+  vivo.dizer('(acabou a cura)', 'Acabou a cura.');
+  ouvir(3);
+  await respirar();
+  ouvir(4, true);
+  p.servidor.passe.mockResolvedValue(LOCAL);
+  linha().ao.fechou('erro');
+  await respirar();
+  expect(linhas).toHaveLength(2);
+  linha().ao.pronto();
+  expect(linha().texto).toHaveBeenCalledWith('(acabou a cura)', 'Acabou a cura.');
+  expect(linha().som.mock.calls.filter(([, fala]) => fala)).toHaveLength(4);
+});
+
+it('a internet cai no meio da conversa: continua pelo celular; parado, nada muda', async () => {
+  await conversar();
+  p.servidor.passe.mockResolvedValue(LOCAL);
+  vivo.trocarDeCabeca();
+  await respirar();
+  expect(linhas[0].fechar).toHaveBeenCalled();
+  expect(linha().setup.modelo).toBe('local');
+  linha().ao.pronto();
+  expect(vivo.estado()).toBe('conversa');
+  vivo.tocar();
+  passar(100);
+  expect(vivo.estado()).toBe('atento');
+  vivo.trocarDeCabeca();
+  await respirar();
+  expect(linhas).toHaveLength(2);
+});
+
+it('a internet cai enquanto a linha abria: recomeça com o que já foi dito', async () => {
+  await vivo.ligar();
+  ouvir(60); ouvir(3, true);
+  await respirar();
+  p.servidor.passe.mockResolvedValue(LOCAL);
+  vivo.trocarDeCabeca();
+  await respirar();
+  linha().ao.pronto();
+  expect(linhas).toHaveLength(2);
+  expect(linha().som.mock.calls.length).toBeGreaterThanOrEqual(PRE_ROLO);
 });

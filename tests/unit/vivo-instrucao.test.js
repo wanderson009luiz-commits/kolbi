@@ -1,5 +1,5 @@
 import { it, expect } from 'vitest';
-import { montarInstrucao } from '../../src/vivo/instrucao.js';
+import { instrucaoSemInternet, montarInstrucao } from '../../src/vivo/instrucao.js';
 
 const MANHA = new Date(2026, 11, 14, 9, 0);
 const nota = (tipo, extra) => ({
@@ -48,4 +48,11 @@ it('o que ele mudou em si mesmo e o que falta contar vão na conversa; as tentat
   expect(t).toContain('- Sem piada cedo.');
   expect(t).toContain('NOVIDADE SUA (conte uma vez');
   expect(t).not.toContain('SEGREDO DA TENTATIVA');
+});
+
+it('sem internet a instrução é curta, com o jeito do dono e o combinado', () => {
+  const texto = instrucaoSemInternet({ jeito: 'fala rápido', mudancas: [{ texto: 'Responder mais curto.' }] });
+  expect(texto).toMatch(/sem internet[\s\S]*Jeito do seu dono: fala rápido\nVocê combinou: Responder mais curto\./);
+  expect(instrucaoSemInternet({ jeito: 'x'.repeat(5000) }).length).toBeLessThan(1400); // o celular lê devagar
+  expect(instrucaoSemInternet()).not.toMatch(/Jeito|combinou|undefined/);
 });

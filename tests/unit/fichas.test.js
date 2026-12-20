@@ -118,3 +118,8 @@ describe('receber fichas', () => {
 it('diz os modelos que mais passam na oficina, com o motor', () => {
   expect(fichas().comuns().slice(0, 3)).toEqual([{ modelo: 'C 180', motor: 'M 964' }, { modelo: 'GLC 220', motor: 'OM 954' }, { modelo: 'C 200', motor: 'M 974' }]);
 });
+
+it('nomes: todos os modelos, do mais comum para o menos', () => {
+  expect(fichas().nomes()).toEqual(['C 200', 'C 180', 'GLC 220', 'C 63']);
+  expect(criarFichas({ guarda: guarda({}) }).nomes()).toEqual([]);
+});

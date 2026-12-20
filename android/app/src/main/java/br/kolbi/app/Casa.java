@@ -11,6 +11,7 @@ import android.hardware.SensorEventListener;
 import android.hardware.SensorManager;
 import android.net.ConnectivityManager;
 import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -56,14 +57,19 @@ public final class Casa extends Activity implements SensorEventListener, Rosto.O
     private final Runnable trancar = this::trancar;
     private WebView web;
     private Rosto rosto;
+    private Fio fio;
     private boolean seguindoRosto;
     private boolean semInternet;
     private boolean noCabo; // depuração USB ligada: aceita a página do computador, para testar versão não publicada
     private volatile float luz = -1;
+    private volatile boolean temRede;
     private int diaDaFaxina;
 
     private final ConnectivityManager.NetworkCallback rede = new ConnectivityManager.NetworkCallback() {
         @Override public void onAvailable(Network n) { relogio.post(() -> { if (semInternet) abrir(null); }); }
+        /** Wi-Fi ligado não é internet: só vale quando o Android conferiu que passa. */
+        @Override public void onCapabilitiesChanged(Network n, NetworkCapabilities pode) { mudouRede(pode.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED)); }
+        @Override public void onLost(Network n) { mudouRede(false); }
     };
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -96,7 +102,11 @@ public final class Casa extends Activity implements SensorEventListener, Rosto.O
         setContentView(web);
 
         rosto = new Rosto(this, this);
-        getSystemService(ConnectivityManager.class).registerDefaultNetworkCallback(rede);
+        fio = new Fio(this, fato -> contar("cabeca", fato));
+        ConnectivityManager redes = getSystemService(ConnectivityManager.class);
+        NetworkCapabilities agora = redes.getNetworkCapabilities(redes.getActiveNetwork());
+        temRede = agora != null && agora.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+        redes.registerDefaultNetworkCallback(rede);
         relogio.postDelayed(this::rotina, ROTINA_MS);
         if (faltaSentido()) requestPermissions(SENTIDOS, 1); else abrir(getIntent());
     }
@@ -183,13 +193,27 @@ public final class Casa extends Activity implements SensorEventListener, Rosto.O
     private void contar(String tipo, Object... pares) {
         JSONObject fato = new JSONObject();
         try {
-            fato.put("tipo", tipo);
             for (int i = 0; i < pares.length; i += 2) fato.put((String) pares[i], pares[i + 1]);
         } catch (JSONException e) { return; } // número inválido: não conta
+        contar(tipo, fato);
+    }
+
+    private void contar(String tipo, JSONObject fato) {
+        try { fato.put("tipo", tipo); } catch (JSONException e) { return; } // nome fixo: não acontece
         runOnUiThread(() -> web.evaluateJavascript("window.kolbiAparelho && window.kolbiAparelho(" + fato + ")", null));
     }
 
     @Override public void viu(float x, float y, float tamanho) { contar("rosto", "x", x, "y", y, "tamanho", tamanho); }
+
+    private void mudouRede(boolean tem) {
+        if (tem == temRede) return;
+        temRede = tem;
+        contar("rede", "tem", tem);
+    }
+
+    boolean temRede() { return temRede; }
+
+    void cabeca(String pedido) { fio.mandar(pedido); }
 
     void atualizar() { new Thread(() -> contar("atualizacao", "resultado", Atualizar.procurar(this))).start(); }
 
@@ -281,6 +305,7 @@ public final class Casa extends Activity implements SensorEventListener, Rosto.O
         relogio.removeCallbacksAndMessages(null);
         getSystemService(ConnectivityManager.class).unregisterNetworkCallback(rede);
         rosto.acabar();
+        fio.soltar();
         web.destroy();
         super.onDestroy();
     }

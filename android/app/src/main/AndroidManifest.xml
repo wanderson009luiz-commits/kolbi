@@ -47,6 +47,11 @@
                 <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
             </intent-filter>
         </receiver>
+        <!-- A cabeça de reserva vive num processo só dela: se cair, o rosto continua na tela. -->
+        <service android:name=".Cabeca" android:exported="false" android:process=":cabeca" />
+        <!-- A placa de vídeo, para ele pensar mais rápido. -->
+        <uses-native-library android:name="libOpenCL.so" android:required="false" />
+        <uses-native-library android:name="libvndksupport.so" android:required="false" />
         <receiver android:name=".Atualizar$Resultado" android:exported="false" />
         <receiver android:name=".Voltar" android:exported="false">
             <intent-filter>

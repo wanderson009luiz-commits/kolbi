@@ -37,9 +37,13 @@ final class Ponte {
             r.put("versao", casa.versao());
             r.put("no_comando", Posse.noComando(casa));
             r.put("trancado", Posse.trancado(casa));
+            r.put("rede", casa.temRede());
         } catch (JSONException e) { /* nomes fixos: não acontece */ }
         return r.toString();
     }
+
+    /** Pedido para a cabeça de reserva, em JSON; as respostas chegam como fatos "cabeca". */
+    @JavascriptInterface public void cabeca(String pedido) { casa.cabeca(pedido); }
 
     @JavascriptInterface public boolean lanterna(boolean ligar) {
         try {

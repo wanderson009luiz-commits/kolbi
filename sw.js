@@ -1,7 +1,7 @@
 // Service worker do Kolbi: guarda o app no aparelho e abre sem internet.
 // O endereço é dividido com outros apps: o activate só apaga caches kolbi-* e o fetch só olha o próprio.
 // Toda publicação sobe VERSAO aqui e em src/versao.js; sem isso, o A54 continua com o cache velho.
-const VERSAO = '0.6.0';
+const VERSAO = '0.7.0';
 const CACHE = `kolbi-${VERSAO}`;
 // O ouvido do nome tem 19 MB e quase nunca muda: fica guardado à parte, baixado no primeiro uso, e atravessa as versões.
 // Trocou algum destes arquivos? Suba o número.
@@ -41,6 +41,7 @@ const ARQUIVOS = [
   './src/vivo/altofalante.js',
   './src/vivo/aparelho.js',
   './src/vivo/aprendiz.js',
+  './src/vivo/cabeca.js',
   './src/vivo/camera.js',
   './src/vivo/captura.worklet.js',
   './src/vivo/corpo.js',
@@ -50,15 +51,20 @@ const ARQUIVOS = [
   './src/vivo/evolucao.js',
   './src/vivo/ferramentas.js',
   './src/vivo/instrucao.js',
+  './src/vivo/local.js',
   './src/vivo/memoria.js',
   './src/vivo/microfone.js',
   './src/vivo/montar.js',
   './src/vivo/nome.js',
+  './src/vivo/nomes.js',
   './src/vivo/pcm.js',
+  './src/vivo/reflexo.js',
+  './src/vivo/reserva.js',
   './src/vivo/servidor.js',
   './src/vivo/sessao.js',
   './src/vivo/vigia.js',
   './src/vivo/vivo.js',
+  './src/voz/extenso.js',
   './src/voz/falar.js',
   './src/voz/ouvir.js',
   './src/tipos.js',

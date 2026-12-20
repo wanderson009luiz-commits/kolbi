@@ -1,5 +1,5 @@
 import { it, expect, vi, beforeEach } from 'vitest';
-import { criarCronometro, DE_NOVO_MS, porExtenso, relogio, somDeAlarme } from '../../src/vivo/cronometro.js';
+import { criarCronometro, DE_NOVO_MS, porExtenso, relogio, relogioFalado, somDeAlarme } from '../../src/vivo/cronometro.js';
 import { guardaFalsa } from './vivo-ajuda.js';
 
 const MIN = 60 * 1000;
@@ -109,3 +109,5 @@ it('o alarme tem som de verdade e não estoura', () => {
   expect(pico).toBeGreaterThan(15000);
   expect(pico).toBeLessThan(30000);
 });
+
+it.each([[0, 0, 'É meia-noite.'], [12, 5, 'É meio-dia e 5.'], [1, 0, 'É 1 hora.'], [14, 30, 'São 14 horas e 30.']])('%i:%i falado', (h, m, dito) => { expect(relogioFalado(new Date(2026, 0, 1, h, m))).toBe(dito); });

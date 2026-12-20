@@ -157,3 +157,15 @@ export function montarSetup({ modelo, voz, instrucao, declaracoes, retomar = nul
     realtimeInputConfig: { automaticActivityDetection: { prefixPaddingMs: 300, silenceDurationMs: 700 } },
   };
 }
+
+/** Sem internet o pensamento é menor e lê devagar: só o essencial. */
+const QUEM_SEM_INTERNET = `Você é o Kolbi, um robozinho que mora num celular, na bancada do seu dono, mecânico da Mercedes-Benz no Brasil. Fala português do Brasil, coloquial, como colega de oficina: esperto, direto, com opinião. Agora você está sem internet.
+Responda em uma ou duas frases curtas, porque você fala em voz alta: sem lista, sem asterisco, sem emoji.
+Defeito, causa, teoria e diagnóstico: responda com o que você sabe.
+Litro, torque, norma, pressão e medida: só se estiver no que ele anotou. Não está? Diga "não tenho esse número".
+Notícia, preço e novidade: diga que pesquisa quando a internet voltar.`;
+
+/** @param {{jeito?: string, mudancas?: {texto: string}[]}} [o] */
+export const instrucaoSemInternet = ({ jeito = '', mudancas = [] } = {}) => [
+  QUEM_SEM_INTERNET, jeito && `Jeito do seu dono: ${jeito.slice(0, 300)}`, mudancas.length > 0 && `Você combinou: ${mudancas.map((m) => m.texto).join(' ').slice(0, 400)}`,
+].filter(Boolean).join('\n');

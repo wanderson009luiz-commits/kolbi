@@ -36,6 +36,7 @@ const telaInicial = () => sh('cmd package resolve-activity --brief -a android.in
 
 const site = spawn(process.execPath, [join(RAIZ, 'node_modules', 'http-server', 'bin', 'http-server'), '-a', '127.0.0.1', '-p', '5190', '-c-1', '-s', RAIZ], { stdio: 'ignore' });
 try {
+  await passo('a bagagem da cabeça chega pelo cabo', () => { sh('mkdir -p /data/local/tmp/kolbi'); const r = adb('push', join(AQUI, 'bagagem', '.'), '/data/local/tmp/kolbi/').trim().split('\n').at(-1); sh('chmod -R a+rX /data/local/tmp/kolbi'); return r; });
   await passo('instala', () => adb('install', '-r', '-g', APK).trim().split('\n').at(-1));
   // recém-ligado, o Android às vezes recusa por uns segundos
   await passo('vira dono do aparelho', () => ate('virar dono', () => /Success/.test(sh(`dpm set-device-owner ${PACOTE}/.Dono`)), 60000));
@@ -91,6 +92,31 @@ try {
     })()`);
     conferir(r.startsWith('{'), r);
     return r;
+  });
+  await passo('sem internet: guarda a bagagem, fala, entende o que falou e avisa quando não dá para pensar', async () => {
+    await naPagina(`window.cabeca ??= import('${LOCAL}src/vivo/cabeca.js').then((m) => { const c = m.criarCabeca(); const antes = window.kolbiAparelho; window.kolbiAparelho = (f) => (f.tipo === 'cabeca' ? c.receber(f) : antes?.(f)); return c; }); 'ok'`);
+    await ate('a bagagem ser conferida', () => naPagina('cabeca.then((c) => c.tem())'), 120000);
+    await naPagina(`cabeca.then(async (c) => {
+      const inicio = performance.now();
+      await c.acordar();
+      const acordou = performance.now();
+      let pedacos = [];
+      let hz;
+      await c.falar('Marca dez minutos pro óleo escorrer.', (som, taxa) => { pedacos = pedacos.concat(Array.from(som)); hz = taxa; });
+      const falou = performance.now();
+      const dezesseis = Int16Array.from({ length: Math.floor(pedacos.length * 16000 / hz) }, (_, i) => pedacos[Math.floor(i * hz / 16000)]);
+      const ouviu = await c.ouvir(dezesseis);
+      const entendeu = performance.now();
+      const comprida = new Int16Array(30 * 16000); // a maior frase possível tem de passar de um processo ao outro
+      for (let i = 0; i + dezesseis.length < comprida.length; i += dezesseis.length) comprida.set(dezesseis, i);
+      const longa = await c.ouvir(comprida);
+      const semPensamento = await c.pensar({ sistema: 'a', pergunta: 'b' }, () => {}).then(() => 'pensou?', (e) => e.message);
+      c.dormir();
+      return { ouviu, longa: longa.length, pico: pedacos.reduce((m, x) => Math.max(m, Math.abs(x)), 0), hz, segundos: pedacos.length / hz, semPensamento, ms: [acordou - inicio, falou - acordou, entendeu - falou].map(Math.round) };
+    }).then((r) => { window.prova = r; }, (e) => { window.prova = { erro: e.message }; }); 'ok'`);
+    const p = JSON.parse(await ate('falar e entender', () => naPagina('window.prova && JSON.stringify(prova)'), 180000));
+    conferir(/dez minutos/i.test(p.ouviu ?? '') && p.longa > 100 && p.pico > 8000 && p.semPensamento === 'IOException', JSON.stringify(p));
+    return JSON.stringify(p);
   });
   await passo('mexe no celular', async () => {
     const r = await naPagina(`(() => { const a = KolbiNativo.volume(0); const b = KolbiNativo.volume(15); const c = KolbiNativo.volume(-15); KolbiNativo.vibrar(50); KolbiNativo.brilho(0.2); KolbiNativo.brilho(-1);
@@ -174,6 +200,19 @@ try {
       peloIcone();
       await umSo('pelo ícone, já sendo a tela inicial');
     }
+  });
+  await passo('sem internet, depois da primeira visita, abre a página guardada e sabe que está sem internet', async () => {
+    await ate('a página guardar tudo', () => naPagina("navigator.serviceWorker.ready.then(async () => (await caches.keys()).some((n) => n.startsWith('kolbi-') && !n.includes('ouvido')) && !!navigator.serviceWorker.controller)"), 60000);
+    sh('svc wifi disable; svc data disable');
+    await ate('saber que a internet caiu', async () => (await situacao()).rede === false);
+    sh(`am force-stop ${PACOTE}`);
+    peloIcone();
+    await naCasa();
+    await ate('a página de verdade, sem internet', async () => (await naPagina('location.href')).startsWith('https://') && await naPagina('document.body.dataset.expressao'), 60000);
+    conferir((await situacao()).rede === false, 'diz que tem internet');
+    foto(join(SAIDA, 'guardada.png'));
+    sh('svc wifi enable; svc data enable');
+    await ate('saber que a internet voltou', async () => (await situacao()).rede === true, 60000);
   });
   console.log('TUDO CERTO');
 } finally {

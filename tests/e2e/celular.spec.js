@@ -12,21 +12,36 @@ test.setTimeout(90000); // o ouvido do nome tem 19 MB para ligar
 const FUNCAO = 'https://vldiylyynkgprpfxyyej.supabase.co/functions/v1/kolbi-ia';
 const estado = (page) => page.evaluate(() => document.body.dataset.vivo);
 
-async function abrirNoCelular(page) {
+/** `ouve`: o que a cabeça do celular entende de cada frase, na ordem; sem isso, o app é do tempo em que ela não existia. */
+async function abrirNoCelular(page, { rede, ouve = null } = {}) {
   const ia = { recebidas: [], mandar: null };
-  await page.addInitScript(() => {
+  await page.addInitScript(({ rede, ouve }) => {
     localStorage.setItem('kolbi.aprovado', '1');
     localStorage.setItem('kolbi.segredo', 's'.repeat(43));
     const pedidos = [];
     const anotar = (nome, volta) => (...args) => { pedidos.push([nome, ...args]); return volta; };
     window.__celular = { pedidos, trancado: true };
     window.KolbiNativo = {
-      situacao: () => JSON.stringify({ versao: '1.9', no_comando: true, trancado: window.__celular.trancado }),
+      situacao: () => JSON.stringify({ versao: '1.9', no_comando: true, trancado: window.__celular.trancado, rede }),
       bateria: () => JSON.stringify({ por_cento: 80, carregando: true, temperatura_c: 31 }),
       luz: () => 200,
       lanterna: anotar('lanterna', true), volume: anotar('volume', 8), vibrar: anotar('vibrar'), brilho: anotar('brilho'), rosto: anotar('rosto'),
       wifi: anotar('wifi'), ajustes: anotar('ajustes'), sair: anotar('sair'), devolver: anotar('devolver'), atualizar: anotar('atualizar'),
     };
+    if (ouve) {
+      window.__cabeca = { ouve, falou: [], pediram: [] };
+      const contar = (fato) => setTimeout(() => window.kolbiAparelho({ tipo: 'cabeca', ...fato }), 5);
+      const som = btoa('\0\0'.repeat(2400)); // um décimo de segundo
+      window.KolbiNativo.cabeca = (texto) => {
+        const { fazer, id, ...dados } = JSON.parse(texto);
+        window.__cabeca.pediram.push(fazer);
+        if (fazer === 'situacao') contar({ situacao: { tem: true, acordada: false } });
+        if (fazer === 'ouvir') contar({ id, fim: true, texto: window.__cabeca.ouve.shift() ?? '' });
+        if (fazer === 'pensar') { contar({ id, pedaco: 'Óleo velho. ' }); contar({ id, pedaco: 'Ele escurece com o calor.' }); }
+        if (fazer === 'falar') { window.__cabeca.falou.push(dados.texto); contar({ id, som, taxa: 24000 }); }
+        if (['acordar', 'pensar', 'falar'].includes(fazer)) contar({ id, fim: true });
+      };
+    }
     // Microfone que só toca o que o teste mandar.
     window.__tocar = async (b64) => {
       const { contexto, saida } = window.__mic;
@@ -43,7 +58,7 @@ async function abrirNoCelular(page) {
       window.__mic = { contexto, saida };
       return saida.stream;
     };
-  });
+  }, { rede, ouve });
   await page.route(FUNCAO, async (rota) => {
     const pedido = rota.request().postDataJSON() ?? {};
     const corpo = {
@@ -104,4 +119,38 @@ test('painel: situação do celular, Wi-Fi, e dois toques para soltar', async ({
   await page.screenshot({ path: 'test-results/painel-celular.png' });
   await soltar.click();
   expect(await chamou('sair')).toBe(1);
+});
+
+/** Ele varia as frases: junta tudo que disse. */
+const falou = (page) => page.evaluate(() => window.__cabeca.falou.join(' | '));
+
+test('sem internet: ouve, marca o tempo, pensa e fala pelo celular; a internet volta e ele volta para ela', async ({ page }) => {
+  const erros = coletarErros(page);
+  const ia = await abrirNoCelular(page, { rede: false, ouve: ['Cobi, marca dez minutos pro óleo escorrer.', 'Kolbi, por que o óleo escurece?'] });
+  await tocar(page, 'kolbi');
+  await expect.poll(() => falou(page), { timeout: 15000 }).toMatch(/^(?:Marcado: dez minutos|dez minutos, contando)\.$/);
+  await expect(page.locator('[data-teste="relogios"]')).toContainText(/9:5\d/);
+  expect(await estado(page)).toBe('conversa');
+  await page.screenshot({ path: 'test-results/sem-internet.png' });
+  await tocar(page, 'kolbi');
+  await expect.poll(() => falou(page), { timeout: 15000 }).toMatch(/ \| Óleo velho\. Ele escurece com o calor\.$/);
+  expect(ia.recebidas).toEqual([]);
+
+  await page.evaluate(() => window.kolbiAparelho({ tipo: 'rede', tem: true }));
+  await expect.poll(() => ia.recebidas.filter((m) => m.setup).length).toBe(1);
+  expect(JSON.stringify(ia.recebidas[0].setup)).toContain('por que o óleo escurece'); // sabe o que foi dito sem internet
+  expect(erros).toEqual([]);
+});
+
+test('a internet cai no meio da conversa: o celular continua', async ({ page }) => {
+  const ia = await abrirNoCelular(page, { rede: true, ouve: ['Kolbi, liga a lanterna.'] });
+  await tocar(page, 'kolbi');
+  await expect.poll(() => ia.recebidas.filter((m) => m.realtimeInput?.audio).length).toBeGreaterThan(20);
+  expect(await page.evaluate(() => window.__cabeca.pediram)).toEqual(['situacao']);
+  await page.evaluate(() => window.kolbiAparelho({ tipo: 'rede', tem: false }));
+  await expect(page.getByTestId('legenda')).toHaveText('Sem internet. Respondo com o que eu sei.');
+  await expect.poll(() => estado(page)).toBe('conversa');
+  await tocar(page, 'kolbi');
+  await expect.poll(() => falou(page), { timeout: 15000 }).toMatch(/^(?:Pronto|Feito)\.$/);
+  expect(await page.evaluate(() => window.__celular.pedidos)).toContainEqual(['lanterna', true]);
 });

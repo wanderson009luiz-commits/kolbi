@@ -9,3 +9,5 @@ android/**/build/
 android/teste/saida/
 *.apk
 *.p12
+android/app/libs/
+android/teste/bagagem/
