@@ -1,5 +1,5 @@
 import { it, expect, vi, beforeEach } from 'vitest';
-import { abrirLocal, cortar } from '../../src/vivo/local.js';
+import { abrirLocal, cortar, pedacos } from '../../src/vivo/local.js';
 import { criarReflexo } from '../../src/vivo/reflexo.js';
 import { criarVigia } from '../../src/vivo/vigia.js';
 
@@ -232,4 +232,10 @@ it('"Combi" no começo é ele; no meio da frase é a perua', async () => {
   expect(tudo()).toEqual([]);
   await frase('Combi, marca dez minutos');
   expect(tudo()).toEqual(['Marcado: dez minutos.']);
+});
+
+it('frase comprida vira voz em pedaços, o primeiro bem curto', () => {
+  expect(pedacos('GLA 200 2023. Óleo do motor: 5,1 litros com filtro, norma 229.71 ou 229.72.')).toEqual(['GLA 200 2023.', 'Óleo do motor: 5,1 litros com filtro,', 'norma 229.71 ou 229.72.']);
+  expect(pedacos('É o óleo trabalhando: ele recolhe a fuligem da queima e escurece.')).toEqual(['É o óleo trabalhando:', 'ele recolhe a fuligem da queima e escurece.']);
+  for (const inteira of ['Acabou o tempo: óleo.', 'Marcado: dez minutos.', 'O número certo eu não tenho aqui: confere no WIS.']) expect(pedacos(inteira)).toEqual([inteira]);
 });

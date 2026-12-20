@@ -7,6 +7,8 @@ const ANTES = 25; // quadros de 32 ms guardados: a voz começa um pouco antes de
 const MAXIMO = 940; // 30 s de frase
 const CONTINUA_MS = 12000; // falou logo depois da resposta: ainda é com ele
 const CURTA = 24; // letras
+const LONGA = 60; // falada, mais que isto leva segundos para virar voz
+const PRIMEIRA = 12;
 const CHAMADO = ['Opa!', 'Fala!', 'Diz aí.', 'Tô aqui.'];
 const PENSANDO = ['Deixa eu ver.', 'Peraí.']; // pensar leva uns segundos: ele mostra que ouviu
 const DE_NOVO_MS = 10000;
@@ -34,6 +36,18 @@ export function cortar(texto) {
     de = ate;
   }
   return { frases, resto: texto.slice(de) };
+}
+
+/** Frase comprida sai em pedaços: ele começa a falar enquanto a voz do resto é feita. O primeiro é o mais curto. Número não se parte. */
+export function pedacos(frase) {
+  if (porExtensoTudo(frase).length <= LONGA) return [frase];
+  const partes = [];
+  for (const p of frase.split(/(?<=[,;:.])\s+/)) {
+    const ultima = partes.at(-1);
+    const cabe = ultima !== undefined && (ultima.length < PRIMEIRA || (partes.length > 1 && ultima.length + p.length < LONGA));
+    if (cabe) partes[partes.length - 1] = `${ultima} ${p}`; else partes.push(p);
+  }
+  return partes;
 }
 
 /**
@@ -83,7 +97,7 @@ export function abrirLocal({ cabeca, reflexo, vigia, contexto, aoNaoSaber = () =
 
   async function falar(texto) {
     const { frases, resto } = cortar(texto.replace(ENFEITE, ''));
-    for (const parte of [...frases, resto.trim()].filter(Boolean)) {
+    for (const parte of [...frases, resto.trim()].filter(Boolean).flatMap(pedacos)) {
       await calarAntes();
       if (!vale()) return;
       ao.ele(`${parte} `);

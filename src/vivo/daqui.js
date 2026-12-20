@@ -7,7 +7,7 @@ const TROCAS = [
   ['embraiagem', 'embreagem'], ['caixa de velocidades', 'câmbio', 'o'], ['travões', 'freios'], ['travão', 'freio'], ['termóstato', 'termostato'], ['gasóleo', 'diesel'],
   ['viaturas', 'carros', 'o'], ['viatura', 'carro', 'o'], ['avarias', 'defeitos', 'o'], ['avaria', 'defeito', 'o'], ['corrente de (?:cadeia|distribuição)', 'corrente de comando'],
   ['correia de distribuição', 'correia dentada'], ['tubo de escape', 'escapamento'], ['fugas(?= de (?:óleo|água|líquido|combustível|ar))', 'vazamentos', 'o'],
-  ['fuga(?= de (?:óleo|água|líquido|combustível|ar))', 'vazamento', 'o'], ['parte-se', 'quebra'], ['solta-se', 'solta'],
+  ['fuga(?= de (?:óleo|água|líquido|combustível|ar))', 'vazamento', 'o'], ['fiável', 'confiável'], ['fiáveis', 'confiáveis'], ['parte-se', 'quebra'], ['solta-se', 'solta'],
 ].map(([vem, fica, genero]) => [new RegExp(`(?<!\\p{L})(?:([dna]?)([ao])(s?) )?(${vem})(?!\\p{L})`, 'giu'), fica, genero]);
 
 const grande = (letra) => letra !== letra.toLowerCase();
