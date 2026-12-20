@@ -6,6 +6,7 @@ const PRAZO_MS = 9000;
 const ACHADOS = 6;
 const POR_SITE = 2;
 const TRECHO = 700;
+const PAGINA = 6000; // letras de um site aberto
 
 const limpo = (v, maximo) => (typeof v === 'string' ? v.replace(/\s+/g, ' ').trim().slice(0, maximo) : '');
 const siteDe = (url) => { try { return new URL(url).hostname.replace(/^www\./, ''); } catch { return ''; } };
@@ -43,7 +44,7 @@ async function naExa(buscar, pergunta, buscas) {
  * @param {typeof fetch} buscar
  * @param {string} pergunta
  * @param {string} [emIngles] a mesma pergunta em inglês: assunto técnico tem mais site
- * @returns {Promise<{site: string, titulo: string, data: string, trecho: string}[]>} um de cada busca, alternado
+ * @returns {Promise<{site: string, endereco: string, titulo: string, data: string, trecho: string}[]>} um de cada busca, alternado
  */
 export async function pesquisar(buscar, pergunta, emIngles = '') {
   const buscas = [pergunta, emIngles].filter(Boolean);
@@ -58,8 +59,44 @@ export async function pesquisar(buscar, pergunta, emIngles = '') {
       const trecho = limpo(r?.trecho, TRECHO);
       if (!site || !trecho || vistos.has(r.url) || achados.filter((a) => a.site === site).length >= POR_SITE) continue;
       vistos.add(r.url);
-      achados.push({ site, titulo: limpo(r.titulo, 100), data: limpo(r.data, 10), trecho });
+      achados.push({ site, endereco: r.url, titulo: limpo(r.titulo, 100), data: limpo(r.data, 10), trecho });
     }
   }
   return achados.slice(0, ACHADOS);
+}
+
+/** Endereço público como a pessoa fala ("senai.br") ou como veio da busca. null: não é site. */
+export function enderecoDeSite(dito) {
+  const t = limpo(dito, 500);
+  try {
+    const u = new URL(/^[a-z]+:/i.test(t) ? t : `https://${t}`);
+    const nome = u.hostname;
+    if (!/^https?:$/.test(u.protocol)) return null;
+    if (!/^[a-z0-9.-]+\.[a-z]{2,}$/i.test(nome) || /\.(?:local|internal|localhost|test)$/i.test(nome) || u.username || u.port) return null;
+    return u.href;
+  } catch { return null; }
+}
+
+/** Abre um site e traz o texto dele, com a parte que interessa na frente. */
+export async function abrir(buscar, endereco, procura) {
+  const ler = [
+    async () => {
+      const { results = [] } = JSON.parse(await chamar(buscar, PARALLEL, 'web_fetch', { urls: [endereco], objective: procura.slice(0, 200) || null }));
+      return { titulo: results[0]?.title, data: results[0]?.publish_date, texto: (results[0]?.excerpts ?? []).join('\n') };
+    },
+    async () => {
+      const bruto = await chamar(buscar, EXA, 'web_fetch_exa', { urls: [endereco], maxCharacters: PAGINA });
+      return { titulo: /^(?:Title: |# )(.+)$/m.exec(bruto)?.[1], data: '', texto: bruto };
+    },
+  ];
+  const erros = [];
+  for (const tentar of ler) {
+    try {
+      const r = await tentar();
+      const texto = String(r.texto ?? '').replace(/[ \t]+/g, ' ').replace(/\n{3,}/g, '\n\n').trim().slice(0, PAGINA);
+      if (texto.length > 40) return { site: siteDe(endereco), titulo: limpo(r.titulo, 120), data: limpo(r.data, 10), texto };
+      erros.push('vazio');
+    } catch (e) { erros.push(e?.message); }
+  }
+  throw new Error(erros.join('; '));
 }

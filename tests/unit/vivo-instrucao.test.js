@@ -31,10 +31,21 @@ it('sem nada guardado, não sobra título vazio', () => {
 });
 
 it('cheia até a tampa, ainda cabe no limite por minuto do plano grátis', () => {
-  const tipos = ['dado', 'caso', 'licao', 'pessoa', 'jeito', 'humor', 'diario', 'pesquisa', 'tarefa'];
-  const memorias = Array.from({ length: 900 }, (_, i) => nota(tipos[i % 9], {
+  const tipos = ['dado', 'caso', 'licao', 'pessoa', 'jeito', 'humor', 'diario', 'pesquisa', 'tarefa', 'regra', 'habilidade', 'evolucao'];
+  const memorias = Array.from({ length: 900 }, (_, i) => nota(tipos[i % 12], {
     id: `id${i}`, carro: 'GLC 300', ano: 2023, assunto: 'assunto comprido de verdade', texto: 'palavra '.repeat(180), dia: i % 2 ? '2026-12-14' : '2026-12-15',
   }));
-  const t = montarInstrucao({ agora: MANHA, memorias, conversa: 'x'.repeat(2200), curiosidade: 'y'.repeat(200), noCelular: true });
+  const t = montarInstrucao({ agora: MANHA, memorias, conversa: 'x'.repeat(2200), curiosidade: 'y'.repeat(200), novidade: 'z'.repeat(260), noCelular: true });
   expect(t.length).toBeLessThan(22000);
+  expect(t.split('COMO VOCÊ DECIDIU SER')[1].split('\n\n')[0].match(/^- /gm)).toHaveLength(12); // encolhe o resto, não o que ele é
+});
+
+it('o que ele mudou em si mesmo e o que falta contar vão na conversa; as tentativas não', () => {
+  const t = montarInstrucao({ agora: MANHA, novidade: 'vai mexer num carro: já diga os litros', memorias: [
+    nota('habilidade', { assunto: 'vai mexer num carro', texto: 'Já diga os litros.' }), nota('regra', { id: 'r', assunto: 'pedido do dono', texto: 'Sem piada cedo.' }), nota('evolucao', { id: 'e', assunto: 'descartei', texto: 'SEGREDO DA TENTATIVA' }),
+  ] });
+  expect(t).toContain('- vai mexer num carro: Já diga os litros.');
+  expect(t).toContain('- Sem piada cedo.');
+  expect(t).toContain('NOVIDADE SUA (conte uma vez');
+  expect(t).not.toContain('SEGREDO DA TENTATIVA');
 });

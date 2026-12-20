@@ -56,9 +56,15 @@ export function criarServidor({ guarda = localStorage, buscar = (...a) => fetch(
     encherBolso,
     /** Cada passe abre uma conversa só: sai do bolso ao ser usado. */
     async passe() { const p = await encherBolso(); bolso = null; return p; },
+    /** Fichas de fábrica: diz a versão que tem; recebe a mais nova ou manda a sua. */
+    fichas: ({ tenho = '', enviar } = {}) => pedir({ acao: 'fichas', tenho, enviar }, 30000),
     sincronizar: (enviar, desde) => pedir({ acao: 'memoria', enviar, desde }),
     /** Procura em vários sites. @returns {Promise<{achados: {site: string, titulo: string, data: string, trecho: string}[]}>} */
     pesquisar: (pergunta, emIngles = '') => pedir({ acao: 'pesquisar', pergunta, em_ingles: emIngles }),
+    /** Testa uma mudança no jeito dele. Demora um ou dois minutos. */
+    evoluir: (material) => pedir({ acao: 'evoluir', ...material }, 150000),
+    /** Abre um site e traz o texto. @returns {Promise<{site: string, titulo: string, data: string, texto: string}>} */
+    abrir: (endereco, procura = '') => pedir({ acao: 'abrir', endereco, procura }, 22000),
     /** Compara os sites com calma e devolve a conclusão. @returns {Promise<{achou: boolean, texto: string, sites: string[]}>} */
     estudar: (pergunta, emIngles = '') => pedir({ acao: 'estudar', pergunta, em_ingles: emIngles }, PENSAR_MS),
     /** Pensa na conversa que acabou: resumo, humor, jeito do dono, o que ele ensinou, agenda e dúvidas. */

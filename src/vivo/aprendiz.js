@@ -1,13 +1,17 @@
 // O aprendiz: à toa, o Kolbi pensa na conversa que acabou. Tira dela o que o dono ensinou, o humor e o jeito dele,
-// e depois estuda na internet o que vai precisar.
+// melhora o próprio jeito onde tropeçou e depois estuda na internet o que vai precisar. Sem nada na fila, escolhe ele mesmo o que estudar.
 import { DIA, diaDe } from './memoria.js';
 import { numeros } from './vigia.js';
 
 const ESTUDOS = 'kolbi.estudos'; // fila do que falta estudar
 const FEITOS = 'kolbi.estudos.dia'; // quantos hoje
 const PERGUNTA = 'kolbi.pergunta'; // o que ele quer saber do dono
+const VISTOS = 'kolbi.estudos.vistos'; // temas que ele mesmo escolheu, achando ou não
 const PERGUNTADOS = 'kolbi.perguntados'; // anotações sem carro de que ele já perguntou
 const ESTUDOS_POR_DIA = 15;
+const SOZINHO_POR_DIA = 5; // dos quinze, quantos por conta própria
+const ENTRE_ESTUDOS_MS = 20 * 60 * 1000; // por conta própria, com calma
+const LEMBRA_VISTOS = 400;
 const FILA = 12;
 const CONVERSA_MINIMA = 25; // letras ditas por ele
 const TENTAR_DE_NOVO_MS = 5 * 60 * 1000; // dobra a cada falha: os modelos grátis lotam por horas
@@ -17,19 +21,33 @@ const SO_ESPERAR = ['sem-internet', 'teto-do-dia']; // não é culpa da tarefa: 
 
 /**
  * @param {{servidor: {refletir(o: object): Promise<object>, estudar(tema: string, emIngles: string): Promise<object>},
- *   memoria: object, diario: object, aoPensar?: (no_que: string) => void, guarda?: Storage, agora?: () => number}} pecas
- *   `aoPensar`: começou a pensar; diz em quê, para o dono ver
+ *   memoria: object, diario: object, evolucao?: object, temas?: () => {tema: string, emIngles: string}[],
+ *   aoPensar?: (no_que: string) => void, guarda?: Storage, agora?: () => number}} pecas
+ *   `temas`: o que vale estudar por conta própria, do mais útil para o menos. `aoPensar`: começou a pensar; diz em quê, para o dono ver
  */
-export function criarAprendiz({ servidor, memoria, diario, aoPensar = () => {}, guarda = localStorage, agora = Date.now }) {
+export function criarAprendiz({ servidor, memoria, diario, evolucao = null, temas = () => [], aoPensar = () => {}, guarda = localStorage, agora = Date.now }) {
   let ocupado = false;
   let naoAntes = 0;
   let falhas = 0;
+  let sozinhoDepoisDe = 0;
 
   const ler = (chave, padrao) => { try { return JSON.parse(guarda.getItem(chave)) ?? padrao; } catch { return padrao; } };
   const lerLista = (chave) => { const l = ler(chave, []); return Array.isArray(l) ? l : []; };
   const fila = () => lerLista(ESTUDOS);
   const hoje = () => diaDe(agora());
-  const estudosDeHoje = () => { const f = ler(FEITOS, {}); return f.dia === hoje() ? f.quantos : 0; };
+  const feitosHoje = () => { const f = ler(FEITOS, {}); return f.dia === hoje() ? { quantos: f.quantos ?? 0, meus: f.meus ?? 0 } : { quantos: 0, meus: 0 }; };
+  const jaEstudou = (tema) => lerLista(VISTOS).includes(tema) || memoria.parecida({ tipo: 'pesquisa', texto: tema, so: 'assunto' });
+
+  /** A vez de quem: a fila do dono primeiro; vazia, um tema dele mesmo, de vinte em vinte minutos. */
+  function proximoEstudo() {
+    const { quantos, meus } = feitosHoje();
+    if (quantos >= ESTUDOS_POR_DIA) return null;
+    const [pedido] = fila();
+    if (pedido) return pedido;
+    if (meus >= SOZINHO_POR_DIA || agora() < sozinhoDepoisDe) return null;
+    const meu = temas().find((e) => !jaEstudou(e.tema));
+    return meu ? { ...meu, meu: true } : null;
+  }
 
   /** Entra na fila, se ainda não estudou nem vai estudar. */
   function querEstudar(tema, emIngles = '') {
@@ -55,6 +73,7 @@ export function criarAprendiz({ servidor, memoria, diario, aoPensar = () => {}, 
     }
     for (const e of r.estudar ?? []) querEstudar(e.tema, e.em_ingles);
     if (r.pergunta) guarda.setItem(PERGUNTA, JSON.stringify(r.pergunta));
+    evolucao?.tropecou(r.tropecos);
   }
 
   /** Número que ele passou sem dizer de que carro é: sem isso a anotação não serve. */
@@ -75,12 +94,21 @@ export function criarAprendiz({ servidor, memoria, diario, aoPensar = () => {}, 
     diario.pensado(ate);
   }
 
-  async function estudar({ tema, emIngles }) {
+  async function evoluir() {
+    aoPensar('Testando um jeito melhor de te ajudar');
+    const mudou = await evolucao.evoluir();
+    if (mudou) aoPensar(`Mudei em mim: ${mudou.texto}`);
+    memoria.sincronizar();
+  }
+
+  async function estudar({ tema, emIngles, meu = false }) {
     aoPensar(`Estudando: ${tema}`);
     const r = await servidor.estudar(tema, emIngles);
     if (r.achou && r.texto) memoria.anotar({ tipo: 'pesquisa', assunto: tema, texto: `${r.texto}\nSites: ${(r.sites ?? []).slice(0, 4).join(', ')}` });
     guarda.setItem(ESTUDOS, JSON.stringify(fila().filter((e) => e.tema !== tema)));
-    guarda.setItem(FEITOS, JSON.stringify({ dia: hoje(), quantos: estudosDeHoje() + 1 }));
+    const { quantos, meus } = feitosHoje();
+    guarda.setItem(FEITOS, JSON.stringify({ dia: hoje(), quantos: quantos + 1, meus: meus + (meu ? 1 : 0) }));
+    if (meu) { guarda.setItem(VISTOS, JSON.stringify([...lerLista(VISTOS), tema].slice(-LEMBRA_VISTOS))); sozinhoDepoisDe = agora() + ENTRE_ESTUDOS_MS; }
     memoria.sincronizar();
   }
 
@@ -98,22 +126,23 @@ export function criarAprendiz({ servidor, memoria, diario, aoPensar = () => {}, 
       if (nota) { if (memoria.mesmaCoisa(dito, nota.texto, 0.5)) guarda.setItem(PERGUNTADOS, JSON.stringify([...lerLista(PERGUNTADOS), nota.id])); return; }
       if (memoria.mesmaCoisa(dito, ler(PERGUNTA, ''), 0.5)) guarda.removeItem(PERGUNTA);
     },
-    /** Uma tarefa por vez: primeiro a conversa, depois os estudos. @returns {Promise<boolean>} fez alguma coisa */
+    /** Uma tarefa por vez: primeiro a conversa, depois o próprio jeito, depois os estudos. @returns {Promise<boolean>} fez alguma coisa */
     async pensar() {
       if (ocupado || agora() < naoAntes) return false;
       const conversa = diario.porPensar();
-      const [tema] = estudosDeHoje() < ESTUDOS_POR_DIA ? fila() : [];
-      if (!conversa && !tema) return false;
+      const mudar = !conversa && !!evolucao?.pronta();
+      const tema = conversa || mudar ? null : proximoEstudo();
+      if (!conversa && !mudar && !tema) return false;
       ocupado = true;
       try {
-        await (conversa ? refletir(conversa) : estudar(tema));
+        await (conversa ? refletir(conversa) : mudar ? evoluir() : estudar(tema));
         falhas = 0;
         return true;
       } catch (e) {
         naoAntes = agora() + Math.min(ESPERA_MAXIMA_MS, TENTAR_DE_NOVO_MS * 2 ** falhas);
         if (SO_ESPERAR.includes(e?.message) || ++falhas < DESISTIR) return false;
         falhas = 0; // larga esta e segue a vida
-        if (conversa) diario.pensado(conversa.ate); else guarda.setItem(ESTUDOS, JSON.stringify(fila().slice(1)));
+        if (conversa) diario.pensado(conversa.ate); else if (mudar) evolucao.largar(); else if (tema.meu) sozinhoDepoisDe = agora() + ENTRE_ESTUDOS_MS; else guarda.setItem(ESTUDOS, JSON.stringify(fila().slice(1)));
         return false;
       } finally { ocupado = false; }
     },

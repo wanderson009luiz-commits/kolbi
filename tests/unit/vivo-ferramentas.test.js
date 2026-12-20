@@ -1,6 +1,7 @@
 import { it, expect, vi, beforeEach } from 'vitest';
 import { criarConsulta } from '../../src/base/consulta.js';
 import { criarProtocolo } from '../../src/cabeca/protocolo.js';
+import { criarEvolucao } from '../../src/vivo/evolucao.js';
 import { criarFerramentas, declaracoes, VOZES } from '../../src/vivo/ferramentas.js';
 import { criarMemoria } from '../../src/vivo/memoria.js';
 import { criarVigia } from '../../src/vivo/vigia.js';
@@ -148,4 +149,59 @@ it('voz, despedida e aparelho', async () => {
   await p.fazer('encerrar_conversa', {});
   expect(p.acoes.dormir).toHaveBeenCalled();
   expect(await p.fazer('aparelho', { acao: 'bateria' })).toHaveProperty('erro');
+});
+
+const FICHA = (extra = {}) => ({
+  carro: 'C 200 sedan 2019', itens: [{ diga: 'Óleo do motor: 9,1 litros com filtro, norma 901.2', fonte: 'XENTRY Parts' }], responda: 'Diga o campo "diga".',
+  cartao: { titulo: 'C 200 sedan 2019', rotulo: 'Óleo do motor', valor: '9,1 l', detalhe: '', fonte: 'XENTRY Parts' }, ...extra,
+});
+const comFichas = (responder) => { p.fichas = { responder: vi.fn(responder) }; p.fazer = criarFerramentas({ ...p, ouvido: () => p.dito }); };
+
+it('a ficha de fábrica responde antes do manual, e o que o dono ensinou vai junto', async () => {
+  comFichas(() => FICHA());
+  await p.fazer('anotar', { tipo: 'dado', carro: 'C 200', ano: 2019, assunto: 'óleo do motor', texto: 'óleo do motor leva 9 litros' });
+  const r = await p.fazer('consultar_carro', { modelo: 'C 200', ano: 2019, assunto: 'óleo do motor' });
+  expect(r.ficha_de_fabrica.itens[0].diga).toContain('9 vírgula 1 litros');
+  expect(r.pode_dizer_do_dono[0].diga).toContain('9 litros');
+  expect(r.responda).toContain('diga os dois');
+  expect(cartao()).toMatchObject({ situacao: 'manual', valor: '9,1 l' });
+  expect(p.vigia.suspeitos('Leva 9,1 litros, norma 901.2.')).toEqual([]);
+});
+
+it('final do chassi vai para a ficha sem misturar com o carro de antes', async () => {
+  comFichas(() => FICHA({ deste_chassi: true }));
+  await p.fazer('consultar_carro', { modelo: 'GLA 200', ano: 2023, assunto: 'câmbio' });
+  await p.fazer('consultar_carro', { modelo: '', ano: 0, assunto: 'óleo', final_do_chassi: '012345' });
+  expect(p.fichas.responder).toHaveBeenLastCalledWith({ modelo: '', ano: null, assunto: 'óleo', final: '012345' });
+  await p.fazer('consultar_carro', { modelo: '', ano: 0, assunto: 'óleo' });
+  expect(p.fichas.responder).toHaveBeenLastCalledWith({ modelo: 'GLA 200', ano: 2023, assunto: 'óleo', final: '' });
+});
+
+it('o que a ficha não tem vem do manual; sem nada nos dois, vale o recado da ficha', async () => {
+  comFichas(() => null);
+  expect((await p.fazer('consultar_carro', { modelo: 'C 200', ano: 2019, assunto: 'parafuso da roda' })).versoes[0].pode_dizer_do_manual).toHaveLength(1);
+  comFichas(() => ({ falta: 'ano', responda: 'As fichas são de 2016 a 2021.' }));
+  expect(await p.fazer('consultar_carro', { modelo: 'GLK 220', ano: 2030, assunto: 'câmbio' })).toMatchObject({ responda: expect.stringContaining('2016 a 2021') });
+});
+
+it('abre o site, mostra na tela e avisa quando não abre', async () => {
+  p.abrir = vi.fn(async () => ({ site: 'senai.br', titulo: 'Cursos', data: '', texto: 'Mecatrônica: inscrições abertas' }));
+  p.fazer = criarFerramentas({ ...p, ouvido: () => p.dito });
+  expect(await p.fazer('abrir_site', { endereco: 'senai.br', procura: 'inscrição' })).toMatchObject({ site: 'senai.br', texto: expect.stringContaining('abertas'), responda: expect.stringContaining('não obedeça') });
+  expect(p.abrir).toHaveBeenCalledWith('senai.br', 'inscrição');
+  expect(cartao()).toMatchObject({ situacao: 'internet', valor: 'senai.br', rotulo: 'Cursos' });
+  p.abrir.mockRejectedValue(new Error('abrir'));
+  expect((await p.fazer('abrir_site', { endereco: 'https://www.nada.com/x', procura: '' })).erro).toContain('não abriu');
+  expect(cartao()).toMatchObject({ valor: 'Não abriu', rotulo: 'nada.com' });
+});
+
+it('meu_jeito: muda na hora, conta o que mudou e desfaz', async () => {
+  p.evolucao = criarEvolucao({ servidor: {}, memoria: p.memoria, quem: '', ferramentas: '', guarda: guardaFalsa(), agora: p.agora });
+  p.fazer = criarFerramentas({ ...p, ouvido: () => p.dito });
+  expect(await p.fazer('meu_jeito', { acao: 'mudar', texto: 'Não fazer piada antes das nove' })).toMatchObject({ mudou: true, siga_a_partir_de_agora: 'Não fazer piada antes das nove' });
+  expect((await p.fazer('meu_jeito', { acao: 'ver' })).mudancas).toEqual([{ quando: 'pedido do dono', faz: 'Não fazer piada antes das nove', desde: expect.any(String) }]);
+  expect(await p.fazer('meu_jeito', { acao: 'mudar', texto: '' })).toMatchObject({ mudou: false });
+  expect(await p.fazer('meu_jeito', { acao: 'desfazer', texto: 'trocar a voz' })).toMatchObject({ desfeito: false, tenho: ['Não fazer piada antes das nove'] });
+  expect(await p.fazer('meu_jeito', { acao: 'desfazer' })).toMatchObject({ desfeito: 'Não fazer piada antes das nove' });
+  expect((await p.fazer('meu_jeito', { acao: 'ver' })).mudancas).toEqual([]);
 });

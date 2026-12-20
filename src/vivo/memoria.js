@@ -4,11 +4,12 @@ import { palavras } from '../cabeca/texto.js';
 const CHAVE = 'kolbi.memoria';
 const DESDE = 'kolbi.memoria.desde';
 const POR_VEZ = 50;
-/** dado, caso, licao, pessoa: o dono ensinou. tarefa: agenda. jeito: como ele fala. humor, diario: dia a dia. pesquisa: estudo na internet. */
-const TIPOS = ['dado', 'caso', 'licao', 'pessoa', 'tarefa', 'jeito', 'humor', 'diario', 'pesquisa'];
+/** dado, caso, licao, pessoa: o dono ensinou. tarefa: agenda. jeito: como ele fala. humor, diario: dia a dia. pesquisa: estudo na internet.
+ *  regra, habilidade: o que o Kolbi mudou em si mesmo. evolucao: o que ele tentou mudar e no que deu. */
+const TIPOS = ['dado', 'caso', 'licao', 'pessoa', 'tarefa', 'jeito', 'humor', 'diario', 'pesquisa', 'regra', 'habilidade', 'evolucao'];
 /** No lugar do carro, quando o dado vale para qualquer um. */
 export const TODOS = 'todos os carros';
-const FORA_DA_BUSCA = new Set(['jeito', 'humor']); // estes já vão em toda conversa
+const FORA_DA_BUSCA = new Set(['jeito', 'humor', 'regra', 'habilidade', 'evolucao']); // estes já vão em toda conversa
 const FOLHA = 1400; // letras por folha do diário
 const VAZIAS = new Set(['a', 'o', 'as', 'os', 'de', 'do', 'da', 'dos', 'das', 'e', 'em', 'no', 'na', 'um', 'uma', 'que', 'com', 'para', 'pra', 'por', 'qual', 'quanto', 'leva', 'motor']);
 

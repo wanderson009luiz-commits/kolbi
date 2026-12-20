@@ -11,7 +11,7 @@ const banco = {
   async aparelho(hash: string) {
     const [a] = await sql`
       update kolbi.aparelhos set visto_em = now() where segredo_hash = ${hash}
-      returning id, codigo, aprovado_em is not null as aprovado, revogado_em is not null as revogado`;
+      returning id, codigo, aprovado_em is not null as aprovado, revogado_em is not null as revogado, teste`;
     return a ?? null;
   },
   async pendentesNaHora() {
@@ -22,7 +22,7 @@ const banco = {
   async criarAparelho({ hash, codigo, nome }: { hash: string; codigo: string; nome: string }) {
     const [a] = await sql`
       insert into kolbi.aparelhos (segredo_hash, codigo, nome) values (${hash}, ${codigo}, ${nome})
-      returning id, codigo, false as aprovado, false as revogado`;
+      returning id, codigo, false as aprovado, false as revogado, teste`;
     return a;
   },
   usarConvite(hash: string, aparelho: string) {
@@ -48,6 +48,19 @@ const banco = {
       on conflict (dia, aparelho) do update set pesquisas = kolbi.uso.pesquisas + 1 where kolbi.uso.pesquisas < ${teto}
       returning pesquisas`;
     return linhas.length > 0;
+  },
+  async versaoDasFichas() {
+    const [f] = await sql`select versao from kolbi.fichas`;
+    return f?.versao ?? null;
+  },
+  async fichas() {
+    const [f] = await sql`select pacote from kolbi.fichas`;
+    return f?.pacote ?? null;
+  },
+  async guardarFichas(aparelho: string, pacote: { versao: string }) {
+    await sql`
+      insert into kolbi.fichas (versao, pacote, aparelho) values (${pacote.versao}, ${sql.json(pacote)}, ${aparelho})
+      on conflict (id) do update set versao = excluded.versao, pacote = excluded.pacote, aparelho = excluded.aparelho, mudou_em = now()`;
   },
   async sincronizar(aparelho: string, enviar: Record<string, unknown>[], desde: string) {
     for (const m of enviar) {

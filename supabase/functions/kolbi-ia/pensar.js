@@ -4,8 +4,8 @@ const URL_MODELO = (modelo) => `https://generativelanguage.googleapis.com/v1beta
 export const MODELOS = ['gemini-4-hydrogen', 'gemini-3.5-flash-lite', 'gemini-3.6-flash', 'gemini-3.8-flash']; // todos grátis: o melhor, depois o mais rápido
 const PRAZO_MS = 30000; // por modelo: um cansou ou travou, o próximo entra
 
-const t = (description, extra = {}) => ({ type: 'string', description, ...extra });
-const lista = (description, properties, required) => ({ type: 'array', description, items: { type: 'object', properties, required } });
+export const t = (description, extra = {}) => ({ type: 'string', description, ...extra });
+export const lista = (description, properties, required) => ({ type: 'array', description, items: { type: 'object', properties, required } });
 
 const REFLETIR = {
   instrucao: `Você é a memória do Kolbi, um robozinho aprendiz que mora na bancada de um mecânico de Mercedes no Brasil. Uma conversa acabou. Tire dela o que o Kolbi deve lembrar na próxima.
@@ -35,8 +35,11 @@ REGRAS
         tema: t('Em português, com modelo e motor'), em_ingles: t('A mesma busca em inglês'),
       }, ['tema', 'em_ingles']),
       pergunta: t('Uma pergunta curta que o Kolbi, curioso, faria ao dono para aprender mais sobre o trabalho dele. Vazia se não houver.'),
+      tropecos: lista('Até três momentos em que o Kolbi falhou com o dono: foi corrigido, o dono repetiu o pedido ou reclamou, ele prometeu e não fez, ou falou demais. Só o que está na conversa; nenhum, lista vazia.', {
+        pedido: t('O que o dono disse, com as palavras dele'), fez: t('O que o Kolbi respondeu ou fez'), queria: t('O que teria servido'),
+      }, ['pedido', 'fez', 'queria']),
     },
-    required: ['resumo', 'humor', 'motivo_do_humor', 'jeito', 'anotar', 'agenda', 'estudar', 'pergunta'],
+    required: ['resumo', 'humor', 'motivo_do_humor', 'jeito', 'anotar', 'agenda', 'estudar', 'pergunta', 'tropecos'],
   },
 };
 
@@ -61,7 +64,7 @@ REGRAS
   },
 };
 
-async function perguntar({ buscar, chave, modelo, instrucao, esquema, conteudo }) {
+async function perguntar({ buscar, chave, modelo, instrucao, esquema, conteudo, prazo }) {
   const resposta = await buscar(URL_MODELO(modelo), {
     method: 'POST',
     headers: { 'x-goog-api-key': chave, 'Content-Type': 'application/json' },
@@ -70,7 +73,7 @@ async function perguntar({ buscar, chave, modelo, instrucao, esquema, conteudo }
       contents: [{ role: 'user', parts: [{ text: conteudo }] }],
       generationConfig: { responseMimeType: 'application/json', responseJsonSchema: esquema, thinkingConfig: { thinkingLevel: 'low' } },
     }),
-    signal: AbortSignal.timeout(PRAZO_MS),
+    signal: AbortSignal.timeout(prazo),
   });
   const corpo = await resposta.json().catch(() => ({}));
   if (!resposta.ok) throw Object.assign(new Error(String(corpo?.error?.message ?? '').slice(0, 300)), { codigo: resposta.status });
@@ -78,13 +81,15 @@ async function perguntar({ buscar, chave, modelo, instrucao, esquema, conteudo }
   return JSON.parse(texto);
 }
 
-/** A resposta traz `tentativas`: qual modelo respondeu, em quanto tempo, e por que os outros falharam. */
-async function pensar({ primeiro, ...pecas }, tarefa, conteudo) {
+/** A resposta traz `tentativas`: qual modelo respondeu, em quanto tempo, e por que os outros falharam. `fim`: depois desta hora, desiste. */
+export async function pensar({ primeiro, fim = Infinity, ...pecas }, tarefa, conteudo) {
   const tentativas = [];
   for (const modelo of [...new Set([primeiro, ...MODELOS])].filter((m) => MODELOS.includes(m))) {
     const inicio = Date.now();
+    const prazo = Math.min(PRAZO_MS, fim - inicio);
+    if (prazo < 2000) break;
     try {
-      const resposta = await perguntar({ ...pecas, ...tarefa, modelo, conteudo });
+      const resposta = await perguntar({ ...pecas, ...tarefa, modelo, conteudo, prazo });
       return { ...resposta, tentativas: [...tentativas, { modelo, ms: Date.now() - inicio }] };
     } catch (e) {
       tentativas.push({ modelo, ms: Date.now() - inicio, erro: `${e?.codigo ?? e?.name ?? ''} ${String(e?.message ?? '').slice(0, 200)}`.trim() });

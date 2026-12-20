@@ -1,8 +1,9 @@
 // Regras do servidor do Kolbi, sem rede e sem banco (entram por fora): dá para testar no computador.
 // O aparelho se identifica por um segredo que nasceu nele; aqui só se guarda o resumo (hash).
 // A chave do Gemini nunca sai daqui: o aparelho recebe um passe curto, preso a um modelo.
+import { evoluir } from './evoluir.js';
 import { estudar, refletir } from './pensar.js';
-import { pesquisar } from './pesquisa.js';
+import { abrir, enderecoDeSite, pesquisar } from './pesquisa.js';
 
 export const MODELO = 'gemini-4-live';
 export const TETO_DIA = 400; // passes por aparelho por dia
@@ -12,7 +13,8 @@ const COMECAR_EM_MS = 28 * 60 * 1000; // o passe pode esperar no bolso: a conver
 const URL_PASSE = 'https://generativelanguage.googleapis.com/v1beta/auth_tokens';
 const MEMORIAS_POR_VEZ = 50;
 export const TETO_PESQUISAS = 150; // pesquisas, estudos e reflexões, por aparelho por dia
-const TIPOS = new Set(['dado', 'caso', 'licao', 'pessoa', 'tarefa', 'jeito', 'humor', 'diario', 'pesquisa']);
+const TIPOS = new Set(['dado', 'caso', 'licao', 'pessoa', 'tarefa', 'jeito', 'humor', 'diario', 'pesquisa', 'regra', 'habilidade', 'evolucao']);
+const VERSAO_DAS_FICHAS = /^\d{8}-[0-9a-f]{8}$/; // o dia vem na frente: a maior é a mais nova
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 const ORIGEM = /^(https:\/\/wanderson009luiz-commits\.github\.io|http:\/\/(localhost|127\.0\.0\.1)(:\d{1,5})?)$/;
@@ -117,9 +119,45 @@ export async function atender(pedido, segredo, { banco, buscar, chave, agora = D
     }
   }
 
+  // Ele testa uma mudança no próprio jeito. Quem guarda e quem desfaz é o aparelho.
+  if (pedido.acao === 'evoluir') {
+    const linhas = (v, campos, maximo, letras) => (Array.isArray(v) ? v : []).slice(0, maximo).map((l) => Object.fromEntries(campos.map((c) => [c, texto(l?.[c], letras)])));
+    const tropecos = linhas(pedido.tropecos, ['pedido', 'fez', 'queria'], 12, 500).filter((l) => l.pedido);
+    if (tropecos.length === 0) return recusa(400, 'vazio');
+    if (!chave) return recusa(503, 'sem-chave');
+    if (!(await banco.contarPesquisa(aparelho.id, TETO_PESQUISAS))) return recusa(429, 'teto-do-dia');
+    try {
+      return ok(await evoluir({ buscar, chave, primeiro: texto(pedido.modelo, 40) }, {
+        quem: texto(pedido.quem, 14000), ferramentas: texto(pedido.ferramentas, 4000), tropecos, regras: linhas(pedido.regras, ['id', 'tipo', 'assunto', 'texto'], 24, 400),
+        licoes: texto(pedido.licoes, 5000), retrato: texto(pedido.retrato, 1500),
+      }));
+    } catch (e) { return { status: 502, corpo: { erro: 'evoluir', motivo: texto(e?.message, 1500) } }; }
+  }
+
+  if (pedido.acao === 'abrir') {
+    const endereco = enderecoDeSite(pedido.endereco);
+    if (!endereco) return recusa(400, 'endereco');
+    if (!(await banco.contarPesquisa(aparelho.id, TETO_PESQUISAS))) return recusa(429, 'teto-do-dia');
+    try { return ok(await abrir(buscar, endereco, texto(pedido.procura, 200))); } catch (e) { return { status: 502, corpo: { erro: 'abrir', motivo: texto(e?.message, 500) } }; }
+  }
+
   if (pedido.acao === 'memoria') {
     const enviar = (Array.isArray(pedido.enviar) ? pedido.enviar : []).slice(0, MEMORIAS_POR_VEZ).map(memoriaValida).filter(Boolean);
     return ok(await banco.sincronizar(aparelho.id, enviar, data(pedido.desde) ?? '1970-01-01T00:00:00.000Z'));
+  }
+
+  // As fichas de fábrica: o aparelho do dono manda a mais nova e recebe de volta se for formatado. Aparelho de teste não mexe.
+  if (pedido.acao === 'fichas') {
+    const guardada = aparelho.teste ? null : await banco.versaoDasFichas();
+    const { enviar } = pedido;
+    if (enviar && !aparelho.teste) {
+      if (!VERSAO_DAS_FICHAS.test(enviar.versao ?? '') || !Array.isArray(enviar.fichas) || !Array.isArray(enviar.linhas)) return recusa(400, 'ficha-torta');
+      if (enviar.versao > (guardada ?? '')) await banco.guardarFichas(aparelho.id, enviar);
+      return ok({ versao: enviar.versao > (guardada ?? '') ? enviar.versao : guardada });
+    }
+    const tenho = VERSAO_DAS_FICHAS.test(pedido.tenho ?? '') ? pedido.tenho : '';
+    if ((guardada ?? '') > tenho) return ok({ versao: guardada, pacote: await banco.fichas() });
+    return ok({ versao: guardada ?? '', ...(tenho > (guardada ?? '') && !aparelho.teste ? { mande: true } : {}) });
   }
 
   return recusa(400, 'acao');

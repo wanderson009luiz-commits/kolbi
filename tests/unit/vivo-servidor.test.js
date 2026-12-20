@@ -139,3 +139,34 @@ it('instrução leva o que ele ensinou e o passo aberto; a configuração tem vo
   expect(s).toMatchObject({ model: 'models/m', sessionResumption: { handle: 'h' }, generationConfig: { speechConfig: { languageCode: 'pt-BR' } } });
   expect(montarSetup({ modelo: 'm', voz: 'Puck', instrucao: t, declaracoes: [] }).sessionResumption).toEqual({});
 });
+
+const PACOTE = (versao) => ({ versao, lido: '', linhas: [], fichas: [{ modelo: 'X' }] });
+const bancoDeFichas = (teste = false) => {
+  const b = { guardado: null };
+  return Object.assign(b, {
+    aparelho: async () => ({ id: 'x', aprovado: true, revogado: false, teste }),
+    versaoDasFichas: async () => b.guardado?.versao ?? null, fichas: async () => b.guardado, guardarFichas: vi.fn(async (_, p) => { b.guardado = p; }),
+  });
+};
+
+it('fichas: guarda a mais nova, devolve para quem tem velha, pede de quem tem nova', async () => {
+  const banco = bancoDeFichas();
+  const fichas = async (o) => (await pedir({ acao: 'fichas', ...o }, { banco })).corpo;
+  expect(await fichas({ tenho: '' })).toEqual({ versao: '' });
+  expect(await fichas({ tenho: '20300101-aaaaaaaa' })).toEqual({ versao: '', mande: true });
+  expect(await fichas({ enviar: PACOTE('20300101-aaaaaaaa') })).toEqual({ versao: '20300101-aaaaaaaa' });
+  expect(await fichas({ enviar: PACOTE('20290101-bbbbbbbb') })).toEqual({ versao: '20300101-aaaaaaaa' });
+  expect(banco.guardarFichas).toHaveBeenCalledTimes(1);
+  expect(await fichas({ tenho: '20300101-aaaaaaaa' })).toEqual({ versao: '20300101-aaaaaaaa' });
+  expect((await fichas({ tenho: '20290101-bbbbbbbb' })).pacote.versao).toBe('20300101-aaaaaaaa');
+  expect((await fichas({ tenho: "x' or 1=1" })).pacote.versao).toBe('20300101-aaaaaaaa');
+  expect((await pedir({ acao: 'fichas', enviar: { versao: 'torta', fichas: [], linhas: [] } }, { banco })).status).toBe(400);
+});
+
+it('fichas: aparelho de teste não lê nem grava as do dono', async () => {
+  const banco = bancoDeFichas(true);
+  banco.guardado = PACOTE('20300101-aaaaaaaa');
+  expect((await pedir({ acao: 'fichas', tenho: '' }, { banco })).corpo).toEqual({ versao: '' });
+  await pedir({ acao: 'fichas', enviar: PACOTE('20310101-cccccccc') }, { banco });
+  expect(banco.guardarFichas).not.toHaveBeenCalled();
+});

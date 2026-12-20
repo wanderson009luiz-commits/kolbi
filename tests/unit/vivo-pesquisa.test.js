@@ -2,6 +2,7 @@
 import { it, expect, vi } from 'vitest';
 import { atender, resumo, TETO_PESQUISAS } from '../../supabase/functions/kolbi-ia/nucleo.js';
 import { MODELOS } from '../../supabase/functions/kolbi-ia/pensar.js';
+import { enderecoDeSite } from '../../supabase/functions/kolbi-ia/pesquisa.js';
 
 const SEGREDO = 'a'.repeat(43);
 const HASH = await resumo(SEGREDO);
@@ -89,4 +90,25 @@ it('refletir: um modelo falhou, o próximo responde; todos falharam, diz por qu�
   expect(nada).toMatchObject({ status: 502, corpo: { erro: 'refletir' } });
   expect(JSON.parse(nada.corpo.motivo)).toHaveLength(MODELOS.length);
   expect(JSON.stringify(nada)).not.toContain('CHAVE');
+});
+
+it('só abre endereço público de site', () => {
+  expect(['senai.br', ' www.adac.de/x?y=1 ', 'https://a.com/b'].map(enderecoDeSite)).toEqual(['https://senai.br/', 'https://www.adac.de/x?y=1', 'https://a.com/b']);
+  for (const ruim of ['', 'x', 'localhost', 'http://10.0.0.1/x', 'https://[::1]/', 'javascript:alert(1)', 'ftp://a.com', 'https://a.com:8080/', 'https://u:p@a.com/', 'https://roteador.local/', null]) expect(enderecoDeSite(ruim), String(ruim)).toBe(null);
+});
+
+it('abrir: traz o texto do site; se um leitor falha, o outro lê', async () => {
+  const parallel = [{ url: 'https://a.com/1', title: 'Página', publish_date: '2026-01-02', excerpts: [`Inscrições   abertas.${' x'.repeat(40)}`, 'y'.repeat(7000)] }];
+  const exa = `# Página dois\nURL: https://a.com/1\n\n${'texto '.repeat(30)}`;
+  const com = (o = {}) => pedir({ acao: 'abrir', endereco: 'a.com/1', procura: 'inscrição' }, { buscar: internet({ parallel, exa, ...o }) });
+  const r = await com();
+  expect(r.corpo).toMatchObject({ site: 'a.com', titulo: 'Página', data: '2026-01-02', texto: expect.stringMatching(/^Inscrições abertas\./) });
+  expect(r.corpo.texto.length).toBe(6000);
+  expect((await com({ foraDoAr: ['parallel'] })).corpo).toMatchObject({ site: 'a.com', titulo: 'Página dois' });
+  expect((await com({ parallel: [] })).corpo.titulo).toBe('Página dois');
+  expect(await com({ foraDoAr: ['parallel', 'exa'] })).toEqual({ status: 502, corpo: { erro: 'abrir', motivo: 'busca 503; busca 503' } });
+  expect((await pedir({ acao: 'abrir', endereco: 'http://localhost/x' }, { buscar: internet() })).status).toBe(400);
+  const banco = bancoDe();
+  banco.pesquisas = TETO_PESQUISAS;
+  expect((await pedir({ acao: 'abrir', endereco: 'a.com' }, { banco, buscar: internet() })).status).toBe(429);
 });

@@ -145,3 +145,38 @@ it('número anotado sem o carro: ele pergunta de qual é, uma vez', () => {
   aprendiz.falou('Aqueles 9 litros de arrefecimento são de qual carro?');
   expect(aprendiz.curiosidade()).toBe('');
 });
+
+it('os tropeços da conversa viram uma volta de melhoria, antes dos estudos', async () => {
+  const evolucao = { tropecou: vi.fn(), pronta: vi.fn(() => true), evoluir: vi.fn(async () => ({ texto: 'Já diga os litros.' })), largar: vi.fn() };
+  aprendiz = criarAprendiz({ servidor, memoria, diario, evolucao, aoPensar: pensou, guarda, agora: () => t });
+  aprendiz.querEstudar('bomba de alta');
+  conversa();
+  const tropecos = [{ pedido: 'a', fez: 'b', queria: 'c' }];
+  servidor.refletir.mockResolvedValueOnce({ ...NADA, tropecos });
+  await aprendiz.pensar();
+  expect(evolucao.tropecou).toHaveBeenCalledWith(tropecos);
+  expect(evolucao.evoluir).not.toHaveBeenCalled();
+  await aprendiz.pensar();
+  expect(evolucao.evoluir).toHaveBeenCalledTimes(1);
+  expect(pensou).toHaveBeenLastCalledWith('Mudei em mim: Já diga os litros.');
+  expect(servidor.estudar).not.toHaveBeenCalled();
+  evolucao.pronta.mockReturnValue(false);
+  await aprendiz.pensar();
+  expect(servidor.estudar).toHaveBeenCalledTimes(1);
+});
+
+it('sem fila, estuda por conta própria: um a cada vinte minutos, cinco por dia, sem repetir o que não achou', async () => {
+  const temas = () => Array.from({ length: 9 }, (_, i) => ({ tema: `Defeitos comuns modelo${i} motor${i}`, emIngles: 'x' }));
+  aprendiz = criarAprendiz({ servidor, memoria, diario, temas, aoPensar: pensou, guarda, agora: () => t });
+  servidor.estudar.mockResolvedValue({ achou: false });
+  const estudados = () => servidor.estudar.mock.calls.map(([tema]) => /\d/.exec(tema)?.[0] ?? '-').join('');
+  expect(await aprendiz.pensar()).toBe(true);
+  expect(await aprendiz.pensar()).toBe(false);
+  for (let i = 0; i < 20; i++) { t += 20 * 60 * 1000; await aprendiz.pensar(); }
+  expect(estudados()).toBe('01234');
+  aprendiz.querEstudar('pedido do dono vale mesmo assim');
+  expect(await aprendiz.pensar()).toBe(true);
+  t += 24 * 3600 * 1000;
+  await aprendiz.pensar();
+  expect(estudados()).toBe('01234-5');
+});
