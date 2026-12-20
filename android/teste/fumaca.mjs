@@ -174,8 +174,8 @@ try {
   await passo('devolve o celular e pode ser desinstalado', async () => {
     await naPagina('KolbiNativo.devolver()').catch(() => {});
     await ate('deixar de ser dono', () => !/br\.kolbi/.test(sh('dpm list-owners')));
-    const r = adb('uninstall', PACOTE).trim();
-    conferir(r === 'Success', r);
+    // o Android tira o administrador um segundo depois de tirar o dono, e até lá recusa desinstalar
+    await ate('ser desinstalado', () => adb('uninstall', PACOTE).trim() === 'Success');
   });
   await passo('sem ser dono, como tela inicial: pelo ícone e pelo Início há um Kolbi só', async () => {
     adb('install', '-r', '-g', APK);
