@@ -122,7 +122,15 @@ it('barulho que não vira palavra não gasta a vez dele', async () => {
   expect(ao.ferramentas).toHaveBeenCalledTimes(1);
 });
 
+it('a internet voltou antes de ele responder: responde primeiro', async () => {
+  linha.voltou();
+  expect(ao.vaiFechar).not.toHaveBeenCalled();
+  await frase('Kolbi');
+  expect(ao.vaiFechar).toHaveBeenCalledTimes(1);
+});
+
 it('a internet voltou: passa a vez depois de responder', async () => {
+  await frase('Kolbi');
   linha.voltou();
   expect(ao.vaiFechar).toHaveBeenCalledTimes(1); // estava à toa
   quadros(5, true);
@@ -131,7 +139,7 @@ it('a internet voltou: passa a vez depois de responder', async () => {
   ditos.push('marca cinco minutos');
   quadros(1, false);
   await respirar();
-  expect(ao.fimDaVez.mock.invocationCallOrder[0]).toBeLessThan(ao.vaiFechar.mock.invocationCallOrder[1]);
+  expect(ao.fimDaVez.mock.invocationCallOrder[1]).toBeLessThan(ao.vaiFechar.mock.invocationCallOrder[1]);
 });
 
 it('frase de mais de trinta segundos não se perde', async () => {

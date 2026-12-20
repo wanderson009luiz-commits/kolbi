@@ -21,7 +21,7 @@ export function criarReserva({ servidor, cabeca, conectado = () => navigator.onL
   const marcarRuim = () => { ruimAte = agora() + RUIM_MS; };
   const noPrazo = (promessa) => {
     let prazo;
-    return Promise.race([promessa, new Promise((_, erro) => { prazo = relogio.setTimeout(() => erro(new Error('sem-internet')), ESPERAR_MS); })])
+    return Promise.race([promessa, new Promise((_, erro) => { prazo = relogio.setTimeout(() => erro(new Error('demorou')), ESPERAR_MS); })])
       .finally(() => relogio.clearTimeout(prazo));
   };
 
@@ -30,12 +30,15 @@ export function criarReserva({ servidor, cabeca, conectado = () => navigator.onL
     async passe() {
       if (!pode()) return servidor.passe();
       if (!boa()) return LOCAL;
+      const pedido = servidor.encherBolso();
       try {
-        await noPrazo(servidor.encherBolso());
+        await noPrazo(pedido);
         return await servidor.passe();
       } catch (e) {
         if (SEM_APROVACAO.includes(e?.message)) throw e;
         marcarRuim();
+        // Só estava lento: quando o passe chega, a conversa volta para a internet.
+        if (e?.message === 'demorou') pedido.then(() => { if (temRede !== false) { ruimAte = 0; aoVoltar(); } }, () => {});
         return LOCAL;
       }
     },

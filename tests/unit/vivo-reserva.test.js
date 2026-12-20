@@ -80,3 +80,23 @@ it('ligado já sem internet: acorda assim que a cabeça fica pronta', () => {
   r.chegou();
   expect(cabeca.acordar).toHaveBeenCalledTimes(1);
 });
+
+it('servidor lento: o celular começa e, quando o passe chega, a internet assume', async () => {
+  let chegar;
+  servidor.encherBolso.mockReturnValueOnce(new Promise((ok) => { chegar = ok; }));
+  const passe = r.passe();
+  prazos.at(-1).f();
+  expect(await passe).toMatchObject({ local: true });
+  expect(aoVoltar).not.toHaveBeenCalled();
+  chegar({});
+  await Promise.resolve(); await Promise.resolve();
+  expect(aoVoltar).toHaveBeenCalledTimes(1);
+  expect(await r.passe()).toMatchObject({ modelo: 'gemini' });
+});
+
+it('servidor recusou: não fica indo e voltando', async () => {
+  servidor.encherBolso.mockRejectedValueOnce(new Error('servidor'));
+  await r.passe();
+  await Promise.resolve(); await Promise.resolve();
+  expect(aoVoltar).not.toHaveBeenCalled();
+});

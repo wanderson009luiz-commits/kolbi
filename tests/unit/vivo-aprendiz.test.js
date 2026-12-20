@@ -180,3 +180,11 @@ it('sem fila, estuda por conta própria: um a cada vinte minutos, cinco por dia,
   await aprendiz.pensar();
   expect(estudados()).toBe('01234-5');
 });
+
+it('placa não vai para a fila de estudo', async () => {
+  aprendiz.querEstudar('Por que o carro de placa ABC1D23 treme na marcha lenta?');
+  servidor.estudar.mockResolvedValueOnce({ achou: false, texto: '', sites: [] });
+  await aprendiz.pensar();
+  expect(servidor.estudar.mock.calls[0][0]).toContain('treme na marcha lenta');
+  expect(servidor.estudar.mock.calls[0][0]).not.toContain('ABC1D23');
+});

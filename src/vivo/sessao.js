@@ -3,6 +3,7 @@ import { deBase64, paraBase64 } from './pcm.js';
 
 const ENDERECO = 'wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.v1beta.GenerativeService.BidiGenerateContentConstrained?access_token=';
 const PRAZO_MS = 10000;
+const PRESA = 48000; // bytes esperando para sair: um segundo de som
 
 /**
  * `ao` recebe os acontecimentos, sempre na ordem: pronto, som, voce, ele, cortado, fimDaVez, ferramentas, retomada, vaiFechar, fechou.
@@ -51,6 +52,10 @@ export function abrirSessao({ passe, setup, ao, Soquete = globalThis.WebSocket, 
     som: (quadro) => mandar({ realtimeInput: { audio: { data: paraBase64(quadro), mimeType: 'audio/pcm;rate=16000' } } }),
     /** O microfone vai parar de mandar: o servidor não fica esperando o resto da frase. */
     pausa: () => mandar({ realtimeInput: { audioStreamEnd: true } }),
+    /** A frase acabou e o servidor não deu sinal: manda fechar a frase e responder. */
+    empurrar: () => mandar({ realtimeInput: { audioStreamEnd: true } }),
+    /** A internet existe, mas o som não está saindo do aparelho? */
+    presa: () => pronta && !acabou && ws.bufferedAmount > PRESA,
     texto: (t) => mandar({ realtimeInput: { text: t } }),
     /** `imagem` (JPEG em base64) na resposta de uma ferramenta vai como foto, não como texto. */
     responder: (respostas) => mandar({ toolResponse: { functionResponses: respostas.map(({ response: { imagem, ...response }, ...r }) => ({

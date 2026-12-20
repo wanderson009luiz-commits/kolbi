@@ -81,3 +81,15 @@ it('recusa do servidor diz o motivo; demora também fecha', () => {
   expect(b.fatos).toEqual([['fechou', 'demorou']]);
   vi.useRealTimers();
 });
+
+it('sabe quando o som não está saindo do aparelho', () => {
+  const { s, ws } = nova();
+  ws.bufferedAmount = 90000;
+  expect(s.presa()).toBe(false); // ainda abrindo
+  ws.chega({ setupComplete: {} });
+  expect(s.presa()).toBe(true);
+  ws.bufferedAmount = 2000;
+  expect(s.presa()).toBe(false);
+  s.empurrar();
+  expect(ws.enviados.at(-1)).toEqual({ realtimeInput: { audioStreamEnd: true } });
+});

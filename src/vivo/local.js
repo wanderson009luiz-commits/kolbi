@@ -190,8 +190,8 @@ export function abrirLocal({ cabeca, reflexo, vigia, contexto, aoNaoSaber = () =
       const r = respostas.find((x) => x.id === ferramenta?.id);
       if (r) { const { ok } = ferramenta; ferramenta = null; ok(r.response); }
     },
-    /** A internet voltou: termina o que está dizendo e passa a vez. */
-    voltou() { voltouInternet = true; if (vale() && !falando && ocupado === 0) ao.vaiFechar(); },
+    /** A internet voltou: responde o que tem para responder e passa a vez. */
+    voltou() { voltouInternet = true; if (vale() && !primeira && !falando && ocupado === 0) ao.vaiFechar(); },
     fechar: () => terminar('fechei'),
   };
 }

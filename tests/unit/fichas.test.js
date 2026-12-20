@@ -44,6 +44,7 @@ describe('entender o assunto', () => {
   it.each([
     ['óleo do motor', ['motor']], ['norma', ['motor']], ['óleo do compressor do ar', ['compressor']], ['caixa de transferência', ['transferencia']], ['diferencial', ['dianteiro', 'traseiro']],
     ['diferencial de trás', ['traseiro']], ['câmbio', ['cambio']], ['água do radiador', ['radiador']], ['gás do ar-condicionado', ['gas', 'compressor']], ['', []], ['tudo', []], ['torque da roda', null], ['pneu', null],
+    ['torque do bujão do cárter', null], ['aperto da tampa do filtro de óleo', null], ['pressão do óleo do motor', null], ['intervalo de troca do óleo', null],
   ])('%s', (dito, tipos) => expect(lerAssunto(dito)).toEqual(tipos));
 });
 

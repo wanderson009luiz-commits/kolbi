@@ -50,6 +50,7 @@ export function lerModelo(dito) {
 /** @returns {string[]|null} os tipos de linha da ficha; vazio: todos; null: assunto que a ficha não tem */
 export function lerAssunto(dito) {
   const t = limpo(dito).toLowerCase().trim();
+  if (/torque|apert|press[aã]o|espessura|folga|prazo|intervalo|quil[oô]metr/.test(t) && !/litro|quant|norma|viscos/.test(t)) return null; // a ficha só diz quanto leva e qual é
   const achado = ASSUNTOS.find(([r]) => r.test(t))?.[1];
   if (achado === undefined) return TUDO.test(t) ? [] : null;
   if (achado[0] !== 'dianteiro') return achado;

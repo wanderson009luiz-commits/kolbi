@@ -1,5 +1,5 @@
 import { it, expect, vi, beforeEach } from 'vitest';
-import { criarVivo, NOME, PRE_ROLO, prometeuAnotar, QUIETO_MS, SEM_RESPOSTA_MS, VEZ_MS } from '../../src/vivo/vivo.js';
+import { criarVivo, NOME, PRE_ROLO, prometeuAnotar, prometeuPesquisar, QUIETO_MS, SEM_RESPOSTA_MS, VEZ_MS } from '../../src/vivo/vivo.js';
 import { criarVigia } from '../../src/vivo/vigia.js';
 
 let t; let p; let vivo; let linhas;
@@ -15,7 +15,7 @@ beforeEach(() => {
     altofalante: { ate: 0, tocar: vi.fn(() => { p.altofalante.ate = t + 1000; }), parar: vi.fn(() => { p.altofalante.ate = 0; }), falando: () => t < p.altofalante.ate, nivel: () => 0.5, fimDaFrase: vi.fn() },
     detector: { fala: false, ouvir: () => ({ fala: p.detector.fala }), exigir: vi.fn(), esquecer: vi.fn() },
     abrirSessao: vi.fn(({ ao, setup }) => {
-      const linha = { ao, setup, som: vi.fn(), pausa: vi.fn(), texto: vi.fn(), responder: vi.fn(), fechar: vi.fn() };
+      const linha = { ao, setup, som: vi.fn(), pausa: vi.fn(), empurrar: vi.fn(), presa: vi.fn(() => false), texto: vi.fn(), responder: vi.fn(), fechar: vi.fn() };
       linhas.push(linha);
       return linha;
     }),
@@ -582,4 +582,67 @@ it('a internet cai enquanto a linha abria: recomeça com o que já foi dito', as
   linha().ao.pronto();
   expect(linhas).toHaveLength(2);
   expect(linha().som.mock.calls.length).toBeGreaterThanOrEqual(PRE_ROLO);
+});
+
+it('a frase acabou e o servidor não deu sinal: empurra uma vez', async () => {
+  await conversar();
+  linha().ao.voce('oi'); linha().ao.fimDaVez();
+  ouvir(20, true);
+  passar(2000);
+  expect(linha().empurrar).not.toHaveBeenCalled();
+  passar(700);
+  expect(linha().empurrar).toHaveBeenCalledTimes(1);
+  passar(6000);
+  expect(linha().empurrar).toHaveBeenCalledTimes(1);
+  ouvir(20, true);
+  linha().ao.voce('tchau'); // deu sinal a tempo
+  ouvir(1); linha().ao.ele('Falou!');
+  passar(4000);
+  expect(linha().empurrar).toHaveBeenCalledTimes(1);
+});
+
+it('a internet engasgou: o celular assume com a frase que não saiu; sem reserva, espera', async () => {
+  p.servidor.caiu = vi.fn(() => false);
+  await conversar();
+  linha().ao.voce('oi'); linha().ao.fimDaVez();
+  const primeira = linha();
+  primeira.presa.mockReturnValue(true);
+  ouvir(30, true);
+  passar(3000);
+  expect(p.servidor.caiu).toHaveBeenCalled();
+  expect(linhas).toHaveLength(1);
+  p.servidor.caiu.mockReturnValue(true);
+  p.servidor.passe.mockResolvedValue({ local: true, modelo: 'local' });
+  passar(100);
+  await respirar();
+  expect(primeira.fechar).toHaveBeenCalled();
+  expect(linhas).toHaveLength(2);
+  linha().ao.pronto();
+  expect(linha().som.mock.calls.filter(([, temVoz]) => temVoz)).toHaveLength(30);
+});
+
+it('engasgo curto não troca de linha', async () => {
+  p.servidor.caiu = vi.fn(() => true);
+  await conversar();
+  linha().presa.mockReturnValue(true); passar(2000);
+  linha().presa.mockReturnValue(false); passar(200);
+  linha().presa.mockReturnValue(true); passar(2000);
+  expect(linhas).toHaveLength(1);
+});
+
+it('disse que vai pesquisar e não pesquisou: é cobrado uma vez; pesquisou, não', async () => {
+  await conversar();
+  const l = linha();
+  l.ao.voce('Qual o torque do bujão da GLC?'); l.ao.ele('Não veio na ficha. Estou pesquisando na internet, já te falo.'); l.ao.fimDaVez();
+  expect(l.texto).toHaveBeenCalledTimes(1);
+  expect(l.texto.mock.calls[0][0]).toMatch(/pesquisar_internet.*torque do bujão da GLC/);
+  l.ao.ele('Vou pesquisar.'); l.ao.fimDaVez();
+  expect(l.texto).toHaveBeenCalledTimes(1);
+  l.ao.voce('E o da GLA?'); await l.ao.ferramentas([{ id: '1', name: 'pesquisar_internet', args: {} }]); l.ao.ele('Estou pesquisando. Achei.'); l.ao.fimDaVez();
+  expect(l.texto).toHaveBeenCalledTimes(1);
+});
+
+it('o que conta como promessa de pesquisar', () => {
+  for (const s of ['Estou pesquisando na internet.', 'Vou pesquisar agora.', 'Peraí, deixa eu procurar.', 'Já pesquiso para você.', 'Vou dar uma olhada na internet.', 'Tô buscando.']) expect(prometeuPesquisar(s), s).toBe(true);
+  for (const s of ['Quer que eu pesquise?', 'Vou pesquisar isso?', 'Não achei nada pesquisando.', 'Depois eu vou procurar com calma.', 'Você pode procurar no WIS.', 'São 5,1 litros.']) expect(prometeuPesquisar(s), s).toBe(false);
 });

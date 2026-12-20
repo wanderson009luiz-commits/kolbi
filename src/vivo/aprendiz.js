@@ -1,6 +1,6 @@
 // O aprendiz: à toa, o Kolbi pensa na conversa que acabou. Tira dela o que o dono ensinou, o humor e o jeito dele,
 // melhora o próprio jeito onde tropeçou e depois estuda na internet o que vai precisar. Sem nada na fila, escolhe ele mesmo o que estudar.
-import { DIA, diaDe } from './memoria.js';
+import { DIA, diaDe, semDadoDeCliente } from './memoria.js';
 import { numeros } from './vigia.js';
 
 const ESTUDOS = 'kolbi.estudos'; // fila do que falta estudar
@@ -51,7 +51,7 @@ export function criarAprendiz({ servidor, memoria, diario, evolucao = null, tema
 
   /** Entra na fila, se ainda não estudou nem vai estudar. */
   function querEstudar(tema, emIngles = '') {
-    const limpo = String(tema ?? '').trim().slice(0, 200);
+    const limpo = semDadoDeCliente(tema).trim().slice(0, 200);
     if (!limpo || fila().some((e) => e.tema === limpo) || memoria.parecida({ tipo: 'pesquisa', texto: limpo, so: 'assunto' })) return;
     guarda.setItem(ESTUDOS, JSON.stringify([...fila(), { tema: limpo, emIngles: String(emIngles ?? '').slice(0, 200) }].slice(-FILA)));
   }
