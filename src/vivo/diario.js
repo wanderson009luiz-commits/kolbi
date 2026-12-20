@@ -31,10 +31,10 @@ export function criarDiario({ guarda = localStorage, agora = Date.now } = {}) {
       salvar();
     },
     /** As últimas falas, para a próxima conversa continuar o assunto. @returns {string} vazio se faz tempo */
-    recente(letras = 2200) {
+    recente(letras = 2200, desde = LEMBRAR_MS) {
       const falas = [];
       let total = 0;
-      for (const l of linhas.filter((x) => agora() - x.t < LEMBRAR_MS).reverse()) {
+      for (const l of linhas.filter((x) => agora() - x.t < desde).reverse()) {
         const fala = `${hora(l.t)} ${l.quem === 'dono' ? 'Ele' : 'Você'}: ${l.texto}`;
         total += fala.length;
         if (total > letras) break;

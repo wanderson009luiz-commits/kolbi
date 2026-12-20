@@ -1,5 +1,6 @@
 // O aprendiz: à toa, o Kolbi pensa na conversa que acabou. Tira dela o que o dono ensinou, o humor e o jeito dele,
 // melhora o próprio jeito onde tropeçou e depois estuda na internet o que vai precisar. Sem nada na fila, escolhe ele mesmo o que estudar.
+import { comoAqui } from './daqui.js';
 import { DIA, diaDe, semDadoDeCliente } from './memoria.js';
 import { numeros } from './vigia.js';
 
@@ -104,7 +105,7 @@ export function criarAprendiz({ servidor, memoria, diario, evolucao = null, tema
   async function estudar({ tema, emIngles, meu = false }) {
     aoPensar(`Estudando: ${tema}`);
     const r = await servidor.estudar(tema, emIngles);
-    if (r.achou && r.texto) memoria.anotar({ tipo: 'pesquisa', assunto: tema, texto: `${r.texto}\nSites: ${(r.sites ?? []).slice(0, 4).join(', ')}` });
+    if (r.achou && r.texto) memoria.anotar({ tipo: 'pesquisa', assunto: tema, texto: `${comoAqui(r.texto)}\nSites: ${(r.sites ?? []).slice(0, 4).join(', ')}` });
     guarda.setItem(ESTUDOS, JSON.stringify(fila().filter((e) => e.tema !== tema)));
     const { quantos, meus } = feitosHoje();
     guarda.setItem(FEITOS, JSON.stringify({ dia: hoje(), quantos: quantos + 1, meus: meus + (meu ? 1 : 0) }));

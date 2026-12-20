@@ -90,7 +90,7 @@ export function montarVivo({ servidor, humor, motor, cartao, legenda, aoMudar })
         if (pronta) return { pronta };
         if (DE_OFICINA.test(dito)) aprendiz.querEstudar(dito); // responde com o que sabe e confere quando a internet voltar
         vigia.permitir(notas.join('. '));
-        const antes = contou ? '' : diario.recente(600);
+        const antes = contou ? '' : diario.recente(600, 3 * 60 * 1000); // a internet caiu no meio do assunto
         contou = true;
         return { sistema: instrucaoSemInternet({ jeito: memoria.jeito(), mudancas: evolucao.mudancas() }), sabe: [...notas, antes && `Vocês conversavam:\n${antes}`].filter(Boolean).join('\n') };
       },

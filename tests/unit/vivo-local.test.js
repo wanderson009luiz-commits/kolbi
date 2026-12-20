@@ -178,3 +178,58 @@ it('pensar demora: avisa que ouviu, uma vez só', async () => {
   expect(tudo()).toEqual(['Deixa eu ver.', 'Essa é boa.', 'Essa é boa.']);
   expect(ao.ele).not.toHaveBeenCalledWith(expect.stringContaining('Deixa'));
 });
+
+it('chamou e emendou o pedido: ele não fala por cima nem perde o começo', async () => {
+  let ouvir;
+  cabeca.ouvir.mockImplementationOnce(() => new Promise((ok) => { ouvir = ok; }));
+  quadros(10, true); quadros(1, false);
+  quadros(5, true); // já está dizendo outra coisa
+  ouvir('Combi');
+  await respirar();
+  expect(tudo()).toEqual([]);
+  ditos.push('marca dez minutos');
+  quadros(20, true); quadros(1, false);
+  await respirar();
+  expect(ao.ferramentas).toHaveBeenCalledTimes(1);
+  expect(tudo()).toEqual(['Marcado: dez minutos.']);
+});
+
+it('a resposta pensada espera ele terminar; se ele completou a pergunta, vale a nova', async () => {
+  let soltar; let pedaco;
+  cabeca.pensar.mockImplementationOnce((_, aoPedaco) => new Promise((ok) => { pedaco = aoPedaco; soltar = ok; }));
+  await frase('Me explica a correia');
+  cabeca.falar.mockClear();
+  quadros(5, true);
+  pedaco('Resposta velha, que não serve mais.'); soltar();
+  await respirar();
+  expect(tudo()).toEqual([]);
+  ditos.push('do motor novo');
+  quadros(20, true); quadros(1, false);
+  await respirar();
+  expect(tudo()).toEqual(['Essa é boa.']);
+  expect(ao.fimDaVez).toHaveBeenCalledTimes(1);
+});
+
+it('barulho sem fim: espera quatro segundos e fala', async () => {
+  linha.texto('(x)', 'Primeiro aviso.');
+  await respirar();
+  cabeca.falar.mockClear();
+  quadros(5, true);
+  linha.texto('(Acabou o tempo)', 'Acabou o tempo: óleo.');
+  await respirar();
+  quadros(100, true); await respirar();
+  expect(tudo()).toEqual([]);
+  quadros(30, true); await respirar();
+  expect(tudo()).toEqual(['Acabou o tempo: óleo.']);
+});
+
+it('"Combi" no começo é ele; no meio da frase é a perua', async () => {
+  await frase('Combi.');
+  expect(falou()).toEqual(['Opa!']);
+  linha.pausa(); quadros(1, false); t += 20000;
+  cabeca.falar.mockClear();
+  await frase('o rapaz da Kombi chegou');
+  expect(tudo()).toEqual([]);
+  await frase('Combi, marca dez minutos');
+  expect(tudo()).toEqual(['Marcado: dez minutos.']);
+});

@@ -10,6 +10,7 @@ const CURTA = 24; // letras
 const CHAMADO = ['Opa!', 'Fala!', 'Diz aí.', 'Tô aqui.'];
 const PENSANDO = ['Deixa eu ver.', 'Peraí.']; // pensar leva uns segundos: ele mostra que ouviu
 const DE_NOVO_MS = 10000;
+const ESPERAR_MS = 4000; // com barulho sem fim, ele não espera mais que isso para falar
 /** As que ele diz toda hora. */
 export const SEMPRE = [PENSANDO[0], ...CHAMADO, PENSANDO[1]];
 const NAO_SEI = 'Essa eu não sei sem internet. Guardei para pesquisar quando ela voltar.';
@@ -17,7 +18,10 @@ const SEM_NUMERO = 'O número certo eu não tenho aqui: confere no WIS.';
 
 const ENFEITE = /[*_#`~]|\p{Extended_Pictographic}/gu; // o pensamento às vezes escreve como quem digita
 
-const semNome = (dito) => dito.replace(new RegExp(NOME.source, 'gi'), ' ').replace(/\s+([,.!?])/g, '$1').replace(/^[\s,.!?;:]+|[\s,;:]+$/g, '').replace(/\s+/g, ' ');
+/** O ouvido do celular também escreve "Combi". No meio da frase, é a perua. */
+const COMBI = /^(?:(?:ô|oi|ei|fala|e aí),?\s+)?[ck]omb[iy](?![\p{L}])/iu;
+const chamou = (dito) => NOME.test(dito) || COMBI.test(dito);
+const semNome = (dito) => dito.replace(COMBI, ' ').replace(new RegExp(NOME.source, 'gi'), ' ').replace(/\s+([,.!?])/g, '$1').replace(/^[\s,.!?;:]+|[\s,;:]+$/g, '').replace(/\s+/g, ' ');
 
 /** Separa as frases que já acabaram do pedaço que ainda está chegando. @returns {{frases: string[], resto: string}} */
 export function cortar(texto) {
@@ -49,7 +53,8 @@ export function abrirLocal({ cabeca, reflexo, vigia, contexto, aoNaoSaber = () =
   let primeira = true;
   let calado = false; // o microfone parou enquanto ele falava
   let livreEm = -Infinity; // quando o microfone voltou
-  let pensando = null; // { dito, disse }: ainda dá para juntar mais uma frase
+  let pensando = null; // { dito, disse, largada }: ainda dá para juntar mais uma frase
+  let esperando = []; // falas prontas que esperam o dono terminar a dele
   let ferramenta = null; // espera a resposta do laço
   let pedido = 0;
   let emendada = false; // frase comprida demais, cortada no meio
@@ -60,9 +65,18 @@ export function abrirLocal({ cabeca, reflexo, vigia, contexto, aoNaoSaber = () =
   const vale = () => !acabou;
   const naFila = (fazer) => { fila = fila.then(() => (vale() ? fazer() : undefined)).catch(() => {}); return fila; };
 
+  /** Ninguém fala por cima do dono: com a boca dele mexendo, o microfone para e o resto da frase se perderia. */
+  const calarAntes = () => (falando ? new Promise((ok) => { esperando.push({ ok, ate: agora() + ESPERAR_MS }); }) : Promise.resolve());
+  function liberar() {
+    const podem = esperando.filter(({ ate }) => !falando || acabou || agora() > ate);
+    esperando = esperando.filter((e) => !podem.includes(e));
+    podem.forEach(({ ok }) => ok());
+  }
+
   function terminar(motivo) {
     if (acabou) return;
     acabou = true;
+    liberar();
     cabeca.calar();
     ao.fechou(motivo);
   }
@@ -70,6 +84,7 @@ export function abrirLocal({ cabeca, reflexo, vigia, contexto, aoNaoSaber = () =
   async function falar(texto) {
     const { frases, resto } = cortar(texto.replace(ENFEITE, ''));
     for (const parte of [...frases, resto.trim()].filter(Boolean)) {
+      await calarAntes();
       if (!vale()) return;
       ao.ele(`${parte} `);
       await cabeca.falar(porExtensoTudo(parte), (som, taxa) => { if (vale()) ao.som(som, taxa); }).catch(() => {}); // sem voz, a legenda ainda mostra
@@ -89,20 +104,26 @@ export function abrirLocal({ cabeca, reflexo, vigia, contexto, aoNaoSaber = () =
   async function pensar(dito) {
     const { pronta, sistema, sabe } = contexto(dito);
     if (pronta) { await falar(pronta); return true; }
-    const minha = { dito, disse: false };
+    const minha = { dito, disse: false, largada: false };
     pensando = minha;
     let resto = '';
     let semFonte = false;
+    let teveResposta = false;
     let falas = Promise.resolve();
-    if (agora() - pediuTempo > DE_NOVO_MS) {
+    if (!falando && agora() - pediuTempo > DE_NOVO_MS) {
       pediuTempo = agora();
       falas = cabeca.falar(PENSANDO[sortear(PENSANDO.length)], (som, taxa) => { if (vale()) ao.som(som, taxa); }).catch(() => {});
     }
     const soltar = (parte) => {
       if (!parte.trim()) return;
       if (vigia.suspeitos(parte).length) { semFonte = true; return; } // número que não veio de lugar nenhum não sai da boca dele
-      minha.disse = true;
-      falas = falas.then(() => (vale() ? falar(parte) : undefined));
+      teveResposta = true;
+      falas = falas.then(async () => {
+        await calarAntes();
+        if (!vale() || minha.largada) return;
+        minha.disse = true;
+        await falar(parte);
+      });
     };
     try {
       await cabeca.pensar({ sistema, pergunta: sabe ? `(Você tem anotado: ${sabe})\n${dito}` : dito }, (pedaco) => {
@@ -114,15 +135,17 @@ export function abrirLocal({ cabeca, reflexo, vigia, contexto, aoNaoSaber = () =
       soltar(resto);
     } catch (e) {
       if (e.message === 'calado') return false; // ele continuou a frase: começa de novo com tudo junto
-    } finally { if (pensando === minha) pensando = null; }
-    if (semFonte) falas = falas.then(() => falar(SEM_NUMERO));
-    else if (!minha.disse) { aoNaoSaber(dito); falas = falas.then(() => falar(NAO_SEI)); }
+    }
+    if (semFonte) soltar(SEM_NUMERO);
+    else if (!teveResposta) { aoNaoSaber(dito); soltar(NAO_SEI); }
     await falas;
-    return true;
+    if (pensando === minha) pensando = null;
+    return !minha.largada;
   }
 
   async function responder(dito, lido = null) {
     const limpo = semNome(dito);
+    if (!limpo && falando) return; // chamou e já emendou o pedido: escuta
     const r = lido ?? (limpo ? reflexo.ler(limpo) : { fala: CHAMADO[sortear(CHAMADO.length)] });
     if (r?.usar) await falar(reflexo.contar(r.usar, r.args, await usar(r.usar, r.args)));
     else if (r) await falar(r.fala);
@@ -136,14 +159,15 @@ export function abrirLocal({ cabeca, reflexo, vigia, contexto, aoNaoSaber = () =
     if (!dito || !vale()) return;
     if (pensando && !pensando.disse) { // ele só tinha parado para respirar
       const tudo = `${pensando.dito} ${dito}`;
+      pensando.largada = true;
       pensando = null;
       cabeca.calar();
       ao.voce(` ${dito}`);
       await naFila(() => responder(tudo));
       return;
     }
-    const lido = eraComEle || NOME.test(dito) ? null : reflexo.ler(semNome(dito));
-    if (!eraComEle && !NOME.test(dito) && !lido?.usar) return; // papo dos outros
+    const lido = eraComEle || chamou(dito) ? null : reflexo.ler(semNome(dito));
+    if (!eraComEle && !chamou(dito) && !lido?.usar) return; // papo dos outros
     primeira = false;
     await naFila(() => { ao.voce(dito); return responder(dito, lido); });
   }
@@ -177,13 +201,14 @@ export function abrirLocal({ cabeca, reflexo, vigia, contexto, aoNaoSaber = () =
         frase.push(quadro);
         emendada = fala && frase.length >= MAXIMO;
         if (!fala || emendada) fecharFrase();
+        liberar();
         return;
       }
       antes.push(quadro);
       if (antes.length > ANTES) antes.shift();
     },
     /** Ele começou a falar: o microfone parou, e o que ficou pela metade não vale. */
-    pausa() { calado = true; falando = false; frase = []; antes = []; },
+    pausa() { calado = true; falando = false; frase = []; antes = []; liberar(); },
     /** Recado para a IA. Aqui só serve o que já vem com a fala pronta. */
     texto(recado, fala = '') { if (fala) naFila(async () => { await falar(fala); fimDaVez(); }); },
     responder(respostas) {
