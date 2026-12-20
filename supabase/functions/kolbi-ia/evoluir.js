@@ -108,7 +108,7 @@ async function julgar(pecas, casos, versoes, sortear) {
  * Uma volta de melhoria.
  * @param {{buscar: typeof fetch, chave: string, primeiro?: string}} pecas
  * @param {{quem: string, ferramentas: string, tropecos: {pedido: string, fez: string, queria: string}[], regras: {id: string, tipo: string, assunto: string, texto: string}[], licoes: string, retrato: string}} material
- * @returns {Promise<{adotou: object|null, licao: string, antes?: number, depois?: number, testadas: number, casos: number}>}
+ * @returns {Promise<{adotou: object|null, licao: string, antes?: number, depois?: number, testadas: number, casos: number, rastro?: object}>} `rastro`: tudo que foi testado, para conferir depois
  */
 export async function evoluir(pecas, { quem, ferramentas, tropecos, regras, licoes, retrato }, sortear = Math.random) {
   const com = { ...pecas, fim: Date.now() + FOLGA_MS };
@@ -146,5 +146,6 @@ export async function evoluir(pecas, { quem, ferramentas, tropecos, regras, lico
   return {
     adotou: ganhou ? melhor.c : null, licao: limpo(`${causa} ${juizos[0].licao}`, 420),
     antes: Math.round(antes * 10) / 10, depois: Math.round(melhor.nota * 10) / 10, testadas: vivas.length, casos: casos.length,
+    rastro: { casos, versoes: versoes.map((respostas, v) => ({ mudanca: v ? vivas[v - 1].c : null, respostas, notas: notas[v] })) },
   };
 }
