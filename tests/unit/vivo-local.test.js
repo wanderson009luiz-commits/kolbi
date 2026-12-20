@@ -21,13 +21,14 @@ beforeEach(async () => {
   linha = abrirLocal({
     cabeca, vigia, ao, deFrente: () => deFrente, aoNaoSaber: naoSabe, agora: () => t, sortear: () => 0,
     reflexo: criarReflexo({ modelos: () => ['GLA 200'], agenda: () => [], estudar: vi.fn(), sortear: () => 0 }),
-    contexto: (dito) => ({ sistema: 'Você é o Kolbi.', sabe: dito.includes('correia') ? 'a correia é banhada a óleo' : '' }),
+    contexto: (dito) => (dito.includes('preto') ? { pronta: 'É fuligem da queima.' } : { sistema: 'Você é o Kolbi.', sabe: dito.includes('correia') ? 'a correia é banhada a óleo' : '' }),
   });
   await respirar();
 });
 const quadros = (n, fala) => { for (let i = 0; i < n; i++) { t += 32; linha.som(Q, fala); } };
 async function frase(dito, n = 30) { ditos.push(dito); quadros(n, true); quadros(1, false); await respirar(); }
-const falou = () => cabeca.falar.mock.calls.map(([texto]) => texto);
+const tudo = () => cabeca.falar.mock.calls.map(([texto]) => texto);
+const falou = () => tudo().filter((x) => x !== 'Deixa eu ver.');
 
 it('acorda a cabeça e só então fica pronta', () => {
   expect(cabeca.acordar).toHaveBeenCalledTimes(1);
@@ -154,4 +155,18 @@ it('sem cabeça não fica mudo: avisa que a linha fechou; fechada, não responde
 it('corta no fim da frase e guarda o resto', () => {
   expect(cortar('Opa. Isso é o filtro entupido. E tem m')).toEqual({ frases: ['Opa. Isso é o filtro entupido.'], resto: 'E tem m' });
   expect(cortar('leva 5.1 litros ')).toEqual({ frases: [], resto: 'leva 5.1 litros ' });
+});
+
+it('o que ele já sabe de oficina sai na hora, sem pensar', async () => {
+  await frase('Por que o óleo fica preto?');
+  expect(cabeca.pensar).not.toHaveBeenCalled();
+  expect(falou()).toEqual(['É fuligem da queima.']);
+  expect(ao.fimDaVez).toHaveBeenCalledTimes(1);
+});
+
+it('pensar demora: avisa que ouviu, uma vez só', async () => {
+  await frase('Me conta do teu dia.');
+  await frase('Kolbi, e do meu dia?');
+  expect(tudo()).toEqual(['Deixa eu ver.', 'Essa é boa.', 'Essa é boa.']);
+  expect(ao.ele).not.toHaveBeenCalledWith(expect.stringContaining('Deixa'));
 });

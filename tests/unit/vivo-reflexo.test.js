@@ -86,3 +86,7 @@ it('tudo que o Kolbi responde tem fala, mesmo com a ferramenta falhando', () => 
     expect(dito, nome).toMatch(/\S/);
   }
 });
+
+it('"e o câmbio?" sem carro nenhum: pergunta de qual', () => {
+  expect(r.ler('E o óleo do câmbio?')).toEqual({ fala: 'De qual carro?' });
+});

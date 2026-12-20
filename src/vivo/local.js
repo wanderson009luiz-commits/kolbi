@@ -8,6 +8,10 @@ const MAXIMO = 940; // 30 s de frase
 const CONTINUA_MS = 12000; // falou logo depois da resposta: ainda é com ele
 const CURTA = 24; // letras
 const CHAMADO = ['Opa!', 'Fala!', 'Diz aí.', 'Tô aqui.'];
+const PENSANDO = ['Deixa eu ver.', 'Peraí.']; // pensar leva uns segundos: ele mostra que ouviu
+const DE_NOVO_MS = 10000;
+/** As que ele diz toda hora. */
+export const SEMPRE = [PENSANDO[0], ...CHAMADO, PENSANDO[1]];
 const NAO_SEI = 'Essa eu não sei sem internet. Guardei para pesquisar quando ela voltar.';
 const SEM_NUMERO = 'O número certo eu não tenho aqui: confere no WIS.';
 
@@ -30,9 +34,9 @@ export function cortar(texto) {
 
 /**
  * @param {{cabeca: object, reflexo: {ler(dito: string): object|null, contar(nome: string, args: object, resposta: object): string},
- *   vigia: {suspeitos(texto: string): string[]}, contexto: (dito: string) => {sistema: string, sabe: string}, aoNaoSaber?: (dito: string) => void,
+ *   vigia: {suspeitos(texto: string): string[]}, contexto: (dito: string) => {pronta?: string, sistema?: string, sabe?: string}, aoNaoSaber?: (dito: string) => void,
  *   deFrente?: () => boolean, ao: Record<string, Function>, agora?: () => number, sortear?: (n: number) => number}} pecas
- *   `contexto`: quem ele é e o que tem anotado sobre a pergunta. `ao`: os mesmos acontecimentos da linha do Gemini
+ *   `contexto`: a resposta pronta, se ele já sabe; ou quem ele é e o que tem anotado sobre a pergunta. `ao`: os mesmos acontecimentos da linha do Gemini
  */
 export function abrirLocal({ cabeca, reflexo, vigia, contexto, aoNaoSaber = () => {}, deFrente = () => false, ao, agora = () => performance.now(), sortear = (n) => Math.floor(Math.random() * n) }) {
   let acabou = false;
@@ -50,6 +54,7 @@ export function abrirLocal({ cabeca, reflexo, vigia, contexto, aoNaoSaber = () =
   let pedido = 0;
   let emendada = false; // frase comprida demais, cortada no meio
   let ocupado = 0; // frases ainda sem resposta
+  let pediuTempo = -Infinity;
   let fila = Promise.resolve();
 
   const vale = () => !acabou;
@@ -82,12 +87,17 @@ export function abrirLocal({ cabeca, reflexo, vigia, contexto, aoNaoSaber = () =
   }
 
   async function pensar(dito) {
-    const { sistema, sabe } = contexto(dito);
+    const { pronta, sistema, sabe } = contexto(dito);
+    if (pronta) { await falar(pronta); return true; }
     const minha = { dito, disse: false };
     pensando = minha;
     let resto = '';
     let semFonte = false;
     let falas = Promise.resolve();
+    if (agora() - pediuTempo > DE_NOVO_MS) {
+      pediuTempo = agora();
+      falas = cabeca.falar(PENSANDO[sortear(PENSANDO.length)], (som, taxa) => { if (vale()) ao.som(som, taxa); }).catch(() => {});
+    }
     const soltar = (parte) => {
       if (!parte.trim()) return;
       if (vigia.suspeitos(parte).length) { semFonte = true; return; } // número que não veio de lugar nenhum não sai da boca dele

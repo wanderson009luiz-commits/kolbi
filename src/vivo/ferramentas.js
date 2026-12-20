@@ -110,6 +110,7 @@ const campoDe = (assunto) => SINONIMOS[enxuto(assunto).toLowerCase()] ?? null;
 const falado = (t) => paraFala(t).replace(/(\d+),(\d+)/g, '$1 vírgula $2');
 const dia = (iso) => diaDe(Date.parse(iso)).split('-').reverse().join('/');
 const ENSINADOS = ['dado', 'caso', 'licao'];
+const PESQUISE = 'Não está na ficha nem no manual. Pesquise agora com pesquisar_internet, sem perguntar se pode: modelo, ano e o que falta. Diga o número com o nome do site e "confere no WIS". Não achou? Peça para ele passar e anote.';
 const ORIGEM = { tarefa: 'agenda', diario: 'conversa de vocês', pesquisa: 'você estudou na internet' };
 const VAGAS = new Set(['agendamento', 'agendamentos', 'agenda', 'observacao', 'observacoes', 'anotacao', 'anotacoes', 'nota', 'lista', 'hoje', 'amanha', 'dia', 'informacao',
   'informacoes', 'dado', 'dados', 'coisa', 'coisas', 'sobre', 'para', 'com', 'que', 'dele', 'dela', 'desse', 'deste', 'dessa', 'desta', 'carro', 'carros', 'isso', 'isto', 'classe', 'amg',
@@ -131,6 +132,7 @@ export function criarFerramentas({ consulta, fichas = null, memoria, protocolo, 
   const resumir = (m) => ({ id: m.id, origem: ORIGEM[m.tipo] ?? 'ele te ensinou', carro: [m.carro, m.ano].filter(Boolean).join(' '), assunto: m.assunto, texto: m.texto, anotado_em: dia(m.criado_em) });
 
   let carroDeAgora = { modelo: '', ano: null }; // "o torque da roda dele": o ano vem daqui
+  const jaPerguntou = new Set();
 
   const anoValido = (ano) => Number.isInteger(ano) && ano >= 1950 && ano <= anoAtual + 1;
   /** A IA às vezes esquece de passar o ano que ele acabou de dizer. */
@@ -248,15 +250,30 @@ export function criarFerramentas({ consulta, fichas = null, memoria, protocolo, 
     return { campo, sobre, outras, comDono };
   }
 
+  /** "GLC 200" onde só existe "GLA 200": as letras soam iguais e o número bate. Pergunta uma vez só. */
+  function soamIgual(modelo) {
+    const ler = (nome) => /^([A-Z]{1,3}) ?(\d{2,3})\b/i.exec(nome.trim())?.slice(1).map((x) => x.toUpperCase());
+    const este = ler(modelo);
+    if (!este || jaPerguntou.has(este.join(' '))) return [];
+    const achados = (fichas?.nomes() ?? []).filter((nome) => {
+      const outro = ler(nome);
+      return outro && outro[1] === este[1] && outro[0].length === este[0].length && [...outro[0]].filter((l, i) => l !== este[0][i]).length === 1;
+    }).slice(0, 2);
+    if (achados.length) jaPerguntou.add(este.join(' '));
+    return achados;
+  }
+
   function doManual(modelo, ano, assunto) {
     const { campo, sobre, comDono } = doDonoSobre(modelo, assunto);
-    const semDado = sobre.length ? 'Use o que o dono ensinou.' : 'Diga que não tem esse dado e peça para ele passar. Quando ele passar, anote. Se ele quiser, pesquise na internet.';
+    const semDado = sobre.length ? 'Use o que o dono ensinou.' : PESQUISE;
     const mostrarDoDono = () => { if (sobre.length) mostrarAnotacao(sobre[0]); };
     const todas = versoes(modelo, null);
     if (todas.length === 0) {
       const motor = doMotor(`${modelo} ${assunto}`);
       if (motor) return comDono(motor);
       mostrarDoDono();
+      const soam = soamIgual(modelo);
+      if (soam.length && !sobre.length) return comDono({ falta: 'modelo', responda: `Esse modelo nunca passou na oficina e o nome soa igual a outro. Pergunte só: "${[modelo, ...soam].join(' ou ')}?" Se for ${modelo} mesmo, pesquise na internet.`, tenho: soam });
       const opcoes = /\d/.test(modelo) ? [] : parecidos(modelo);
       return comDono(opcoes.length > 1 && !sobre.length
         ? { falta: 'modelo', responda: 'Pergunte só qual é o modelo.', tenho: opcoes }
@@ -265,7 +282,7 @@ export function criarFerramentas({ consulta, fichas = null, memoria, protocolo, 
     const doAno = Number.isInteger(ano) ? versoes(modelo, ano) : todas;
     if (doAno.length === 0) {
       mostrarDoDono();
-      return comDono({ carro_na_base: false, responda: sobre.length ? semDado : `Não tenho esse ano. Tenho ${faixasDeAnos(todas)}. Peça para ele passar o dado e anote.` });
+      return comDono({ carro_na_base: false, responda: sobre.length ? semDado : `Não tenho esse ano. Tenho ${faixasDeAnos(todas)}. Pergunte se o ano está certo; se estiver, pesquise na internet com modelo e ano.` });
     }
     if (assunto && !campo) { mostrarDoDono(); return comDono({ carro_na_base: true, responda: semDado }); } // a base só tem os assuntos de ROTULOS
     if (!Number.isInteger(ano) && doAno.length > 1) {

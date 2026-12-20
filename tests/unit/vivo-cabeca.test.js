@@ -82,3 +82,28 @@ it('calar larga o pensamento e a fala, não o que ele está ouvindo', async () =
   cabeca.receber({ id: 1, fim: true, texto: 'continua' });
   expect(await ouvindo).toBe('continua');
 });
+
+it('frase curta é feita uma vez só: a segunda sai da memória; comprida é feita sempre', async () => {
+  const som = paraBase64(Int16Array.of(5, 6));
+  const dizer = async (texto) => { const ouviu = []; const antes = mandados.length; const r = cabeca.falar(texto, (s, taxa) => ouviu.push([...s], taxa)); if (mandados.length > antes) { cabeca.receber({ id: ultimo().id, som, taxa: 44100 }); cabeca.receber({ id: ultimo().id, fim: true }); } await r; return [ouviu, mandados.length - antes]; };
+  expect(await dizer('Opa!')).toEqual([[[5, 6], 44100], 1]);
+  expect(await dizer('Opa!')).toEqual([[[5, 6], 44100], 0]);
+  const comprida = 'Barulho seco em buraco costuma ser bieleta ou bucha.';
+  expect([(await dizer(comprida))[1], (await dizer(comprida))[1]]).toEqual([1, 1]);
+});
+
+it('acordou à toa: já faz as frases de sempre; falaram com ele no meio: para', async () => {
+  cabeca = criarCabeca({ nativo: { cabeca: (t) => { mandados.push(JSON.parse(t)); } }, frases: ['Opa!', 'Fala!', 'Peraí.'], relogio: { setTimeout: () => 0, clearTimeout: () => {} } });
+  const respirar = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
+  const acordando = cabeca.acordar();
+  cabeca.receber({ id: ultimo().id, fim: true });
+  await acordando; await respirar();
+  expect(ultimo()).toMatchObject({ fazer: 'falar', texto: 'Opa!' });
+  const primeira = ultimo().id;
+  cabeca.receber({ id: primeira, fim: true }); await respirar();
+  expect(ultimo()).toMatchObject({ fazer: 'falar', texto: 'Fala!' });
+  const segunda = ultimo().id;
+  cabeca.ouvir(Int16Array.of(1));
+  cabeca.receber({ id: segunda, fim: true }); await respirar();
+  expect(mandados.filter((m) => m.texto === 'Peraí.')).toEqual([]);
+});

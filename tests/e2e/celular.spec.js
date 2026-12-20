@@ -126,9 +126,9 @@ const falou = (page) => page.evaluate(() => window.__cabeca.falou.join(' | '));
 
 test('sem internet: ouve, marca o tempo, pensa e fala pelo celular; a internet volta e ele volta para ela', async ({ page }) => {
   const erros = coletarErros(page);
-  const ia = await abrirNoCelular(page, { rede: false, ouve: ['Cobi, marca dez minutos pro óleo escorrer.', 'Kolbi, por que o óleo escurece?'] });
+  const ia = await abrirNoCelular(page, { rede: false, ouve: ['Cobi, marca dez minutos pro óleo escorrer.', 'Kolbi, me fala do motor novo.'] });
   await tocar(page, 'kolbi');
-  await expect.poll(() => falou(page), { timeout: 15000 }).toMatch(/^(?:Marcado: dez minutos|dez minutos, contando)\.$/);
+  await expect.poll(() => falou(page), { timeout: 15000 }).toMatch(/ \| (?:Marcado: dez minutos|dez minutos, contando)\.$/);
   await expect(page.locator('[data-teste="relogios"]')).toContainText(/9:5\d/);
   expect(await estado(page)).toBe('conversa');
   await page.screenshot({ path: 'test-results/sem-internet.png' });
@@ -138,7 +138,7 @@ test('sem internet: ouve, marca o tempo, pensa e fala pelo celular; a internet v
 
   await page.evaluate(() => window.kolbiAparelho({ tipo: 'rede', tem: true }));
   await expect.poll(() => ia.recebidas.filter((m) => m.setup).length).toBe(1);
-  expect(JSON.stringify(ia.recebidas[0].setup)).toContain('por que o óleo escurece'); // sabe o que foi dito sem internet
+  expect(JSON.stringify(ia.recebidas[0].setup)).toContain('me fala do motor novo'); // sabe o que foi dito sem internet
   expect(erros).toEqual([]);
 });
 
@@ -151,6 +151,6 @@ test('a internet cai no meio da conversa: o celular continua', async ({ page }) 
   await expect(page.getByTestId('legenda')).toHaveText('Sem internet. Respondo com o que eu sei.');
   await expect.poll(() => estado(page)).toBe('conversa');
   await tocar(page, 'kolbi');
-  await expect.poll(() => falou(page), { timeout: 15000 }).toMatch(/^(?:Pronto|Feito)\.$/);
+  await expect.poll(() => falou(page), { timeout: 15000 }).toMatch(/ \| (?:Pronto|Feito)\.$/);
   expect(await page.evaluate(() => window.__celular.pedidos)).toContainEqual(['lanterna', true]);
 });

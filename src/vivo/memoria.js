@@ -79,7 +79,7 @@ export function criarMemoria({ guarda = localStorage, servidor, agora = Date.now
   const doDia = (m) => m.dia ?? diaDe(Date.parse(m.criado_em));
 
   /** Os que mais combinam com as palavras; o carro citado pesa mais. */
-  function buscar({ texto = '', carro = '', tipos = null, dia = null, maximo = 8 } = {}) {
+  function buscar({ texto = '', carro = '', tipos = null, dia = null, maximo = 8, parte = 0 } = {}) {
     const procuradas = new Set(chaves(`${texto} ${carro}`));
     const doCarro = chaves(carro).join('');
     return vivos()
@@ -90,7 +90,7 @@ export function criarMemoria({ guarda = localStorage, servidor, agora = Date.now
         if (doCarro && chaves(m.carro).join('') === doCarro) pontos += 2;
         return { m, pontos };
       })
-      .filter(({ pontos }) => pontos > 0 || procuradas.size === 0 || dia)
+      .filter(({ pontos }) => (parte ? pontos >= 2 && pontos / procuradas.size >= parte : pontos > 0 || procuradas.size === 0 || dia))
       .sort((a, b) => b.pontos - a.pontos || (a.m.mudou_em < b.m.mudou_em ? 1 : -1))
       .slice(0, maximo)
       .map(({ m }) => m);

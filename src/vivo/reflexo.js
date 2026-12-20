@@ -98,7 +98,7 @@ export function criarReflexo({ modelos, agenda, estudar, agora = Date.now, sorte
     const curta = t.split(' ').length <= 6;
     if (carro && assunto === undefined && !(curta && ultimo && /^e\b/.test(t)) && !VAI_MEXER.test(t) && !QUER_DADO.test(t)) return null;
     if (!carro && !(ultimo && assunto !== undefined && (QUER_DADO.test(t) || (curta && /^(?:e|o|a|do|da)\b/.test(t))))) {
-      if (assunto === undefined || assunto === '' || !QUER_DADO.test(t)) return null;
+      if (assunto === undefined || assunto === '' || !(QUER_DADO.test(t) || (curta && /^e\b/.test(t)))) return null;
       falta = { nome: 'consultar_carro', args: { assunto }, espera: 'modelo' };
       return fala(uma('De qual carro?', 'Qual modelo?'));
     }

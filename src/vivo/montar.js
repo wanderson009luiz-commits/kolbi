@@ -1,6 +1,7 @@
 // Junta as peças do Kolbi ao vivo: ouvido, voz, memória, ferramentas e a conversa com a IA.
 import { criarConsulta } from '../base/consulta.js';
 import { criarFichas } from '../base/fichas.js';
+import { saberDeOficina } from '../base/oficina.js';
 import { criarProtocolo } from '../cabeca/protocolo.js';
 import { criarMostrador } from '../tela/mostrador.js';
 import { criarAltoFalante } from './altofalante.js';
@@ -15,7 +16,7 @@ import { criarDiario } from './diario.js';
 import { criarFerramentas, declaracoes, VOZES } from './ferramentas.js';
 import { criarEvolucao } from './evolucao.js';
 import { instrucaoSemInternet, montarInstrucao, montarSetup, QUEM } from './instrucao.js';
-import { abrirLocal } from './local.js';
+import { abrirLocal, SEMPRE } from './local.js';
 import { criarMemoria, diaDe } from './memoria.js';
 import { criarMicrofone } from './microfone.js';
 import { criarNome } from './nome.js';
@@ -25,6 +26,8 @@ import { criarReserva } from './reserva.js';
 import { abrirSessao } from './sessao.js';
 import { criarVigia } from './vigia.js';
 import { criarVivo } from './vivo.js';
+
+const DE_OFICINA = /motor|carro|[oó]leo|frei|c[aâ]mbio|corre(?:ia|nte)|turb|bateria|suspens|dire[cç]|pneu|roda|v[aá]lvula|sensor|m[oó]dulo|el[eé]tric|vaza|barulho|falha|pastilha|disco|bomba|bico|vela|[aá]gua|radiador|mercedes/i;
 
 const VOZ = 'kolbi.voz';
 const VOZ_PADRAO = 'Puck';
@@ -62,7 +65,7 @@ export function montarVivo({ servidor, humor, motor, cartao, legenda, aoMudar })
     ];
   }
   /** Sem internet, quem ouve, pensa e fala é o próprio celular. Fora do app, não tem. */
-  const cabeca = criarCabeca();
+  const cabeca = criarCabeca({ frases: SEMPRE });
   const modelos = () => [...new Set([...fichas.nomes(), ...consulta.modelos()])];
   const reflexo = criarReflexo({ modelos, agenda: memoria.agenda, estudar: (tema) => aprendiz.querEstudar(tema) });
   let linhaLocal = null;
@@ -82,7 +85,10 @@ export function montarVivo({ servidor, humor, motor, cartao, legenda, aoMudar })
       cabeca, reflexo, vigia, ao, deFrente: () => corpo?.deFrente() ?? false, aoNaoSaber: (dito) => aprendiz.querEstudar(dito),
       /** O que o dono ensinou sobre isto e, na primeira pergunta, a conversa que vinha vindo. */
       contexto(dito) {
-        const notas = memoria.buscar({ texto: dito, carro: acharCarro(dito, modelos())?.modelo ?? '', maximo: 3 }).map((m) => [m.carro, m.texto].filter(Boolean).join(': ').slice(0, 240));
+        const notas = memoria.buscar({ texto: dito, carro: acharCarro(dito, modelos())?.modelo ?? '', maximo: 2, parte: 0.5 }).map((m) => [m.carro, m.texto].filter(Boolean).join(': ').slice(0, 240));
+        const pronta = notas.length ? '' : saberDeOficina(dito);
+        if (pronta) return { pronta };
+        if (DE_OFICINA.test(dito)) aprendiz.querEstudar(dito); // responde com o que sabe e confere quando a internet voltar
         vigia.permitir(notas.join('. '));
         const antes = contou ? '' : diario.recente(600);
         contou = true;

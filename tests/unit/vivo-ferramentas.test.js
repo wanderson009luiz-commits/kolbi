@@ -110,7 +110,7 @@ it('o que ele ensinou de um carro não vaza para outro', async () => {
 
 it('assunto fora da base usa a anotação ou pede', async () => {
   const pergunta = { modelo: 'C 200', ano: 2019, assunto: 'torque do bujão do cárter' };
-  expect((await p.fazer('consultar_carro', pergunta)).responda).toContain('não tem esse dado');
+  expect((await p.fazer('consultar_carro', pergunta)).responda).toContain('Pesquise agora com pesquisar_internet, sem perguntar');
   await p.fazer('anotar', { tipo: 'dado', carro: 'C 200', ano: 2019, assunto: 'torque do bujão do cárter', texto: 'Bujão do cárter com 30 Nm' });
   expect((await p.fazer('consultar_carro', pergunta)).pode_dizer_do_dono[0].diga).toContain('30 newton-metro');
 });
@@ -155,7 +155,7 @@ const FICHA = (extra = {}) => ({
   carro: 'C 200 sedan 2019', itens: [{ diga: 'Óleo do motor: 9,1 litros com filtro, norma 901.2', fonte: 'XENTRY Parts' }], responda: 'Diga o campo "diga".',
   cartao: { titulo: 'C 200 sedan 2019', rotulo: 'Óleo do motor', valor: '9,1 l', detalhe: '', fonte: 'XENTRY Parts' }, ...extra,
 });
-const comFichas = (responder) => { p.fichas = { responder: vi.fn(responder) }; p.fazer = criarFerramentas({ ...p, ouvido: () => p.dito }); };
+const comFichas = (responder) => { p.fichas = { responder: vi.fn(responder), nomes: () => ['GLA 200', 'GLB 200', 'GLC 300', 'C 180'] }; p.fazer = criarFerramentas({ ...p, ouvido: () => p.dito }); };
 
 it('a ficha de fábrica responde antes do manual, e o que o dono ensinou vai junto', async () => {
   comFichas(() => FICHA());
@@ -204,4 +204,11 @@ it('meu_jeito: muda na hora, conta o que mudou e desfaz', async () => {
   expect(await p.fazer('meu_jeito', { acao: 'desfazer', texto: 'trocar a voz' })).toMatchObject({ desfeito: false, tenho: ['Não fazer piada antes das nove'] });
   expect(await p.fazer('meu_jeito', { acao: 'desfazer' })).toMatchObject({ desfeito: 'Não fazer piada antes das nove' });
   expect((await p.fazer('meu_jeito', { acao: 'ver' })).mudancas).toEqual([]);
+});
+
+it('modelo que nunca passou e soa igual a outro: confirma uma vez; confirmado, manda pesquisar', async () => {
+  comFichas(() => null);
+  const pedir = () => p.fazer('consultar_carro', { modelo: 'GLC 200', ano: 2023, assunto: 'óleo do motor' });
+  expect(await pedir()).toMatchObject({ falta: 'modelo', tenho: ['GLA 200', 'GLB 200'], responda: expect.stringContaining('"GLC 200 ou GLA 200 ou GLB 200?"') });
+  expect(await pedir()).toMatchObject({ responda: expect.stringContaining('Pesquise agora') });
 });
